@@ -3,12 +3,12 @@ import pytest
 from rick_db.backend.pg import PgConnection, PgConnectionPool
 from rick_db.backend.sqlite import Sqlite3Connection
 
-PG_IMAGE = "postgres:12-alpine"
+PG_IMAGE = "postgres:19-alpine"
 PG_USER = "pguser"
 PG_PASSWORD = "pgpass"
 PG_DB = "rickdb"
 
-CH_IMAGE = "clickhouse/clickhouse-server:25.6"
+CH_IMAGE = "clickhouse/clickhouse-server:26.12"
 CH_USER = "rickdb"
 CH_PASSWORD = "rickpass"
 CH_DB = "rickdb"

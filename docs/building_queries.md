@@ -105,7 +105,7 @@ print(qry)
 
 # Table alias without schema
 qry, _ = Select(PgSqlDialect()).from_({'users': 'u'}, ['name', 'email']).assemble()
-# output: SELECT "name","email" FROM "users" AS "u"
+# output: SELECT "u"."name","u"."email" FROM "users" AS "u"
 print(qry)
 ```
 
@@ -307,9 +307,11 @@ print(qry)
 For complex boolean logic, use `where_and()` or `where_or()` to open a parenthesized group, and `where_end()`
 to close it:
 
-- **`where_and()`** — opens a group where inner conditions are joined by `AND`
-- **`where_or()`** — opens a group where inner conditions are joined by `OR`
+- **`where_and()`** — opens a group, joined to the preceding condition with `AND`
+- **`where_or()`** — opens a group, joined to the preceding condition with `OR`
 - **`where_end()`** — closes the most recent group
+
+Inside a group, conditions are joined as usual: `where()` uses `AND` and `orwhere()` uses `OR`.
 
 Groups can be nested. The builder tracks open/close balance and raises an error if you call `.assemble()`
 on a query with unclosed groups.
@@ -352,9 +354,9 @@ qry, values = (
     Select(PgSqlDialect())
     .from_("users")
     .where("active", "=", True)
-    .where_or()
+    .where_and()
     .where("role", "=", "admin")
-    .where("role", "=", "moderator")
+    .orwhere("role", "=", "moderator")
     .where_end()
     .assemble()
 )
@@ -446,9 +448,9 @@ qry, _ = Select(PgSqlDialect()).from_("users").where(Literal("LENGTH(name)"), ">
 # output: SELECT "users".* FROM "users" WHERE (LENGTH(name) > %s)
 print(qry)
 
-# Literal as a table source
-qry, _ = Select(PgSqlDialect()).from_(Literal("generate_series(1, 10) AS n")).assemble()
-# output: SELECT * FROM generate_series(1, 10) AS n
+# Literal as a table source (rendered as a subquery)
+qry, _ = Select(PgSqlDialect()).from_(Literal("SELECT generate_series(1, 10) AS n")).assemble()
+# output: SELECT "t".* FROM (SELECT generate_series(1, 10) AS n) AS "t"
 print(qry)
 ```
 
@@ -496,7 +498,8 @@ print(qry)
 - A **dict** `{field: "ASC"|"DESC"}` — multiple fields with individual directions
 - A **Literal** — raw SQL expression
 
-**`limit(limit, offset=None)`** sets LIMIT and optionally OFFSET directly.
+**`limit(limit, offset=None)`** sets LIMIT and optionally OFFSET directly. Use `limit(None, offset)` for an
+offset without a limit.
 
 **`page(page_number, rows_per_page)`** is a convenience method that calculates the offset from a 1-indexed
 page number (first page is 1): `offset = (page_number - 1) * rows_per_page`.
@@ -522,6 +525,11 @@ print(qry)
 # LIMIT and OFFSET
 qry, _ = Select(PgSqlDialect()).from_("users").order("id").limit(10, offset=20).assemble()
 # output: SELECT "users".* FROM "users" ORDER BY "id" ASC LIMIT 10 OFFSET 20
+print(qry)
+
+# OFFSET without a limit
+qry, _ = Select(PgSqlDialect()).from_("users").order("id").limit(None, offset=20).assemble()
+# output: SELECT "users".* FROM "users" ORDER BY "id" ASC LIMIT ALL OFFSET 20
 print(qry)
 
 # Page helper (page 3 with 10 rows per page = offset 20, limit 10)
@@ -882,8 +890,8 @@ print(sql)
 
 [Update](classes/update.md) objects generate SQL **UPDATE** statements. The `table()` method sets the target:
 
-- If passed a **fieldmapper instance**, it extracts fields, values, and automatically adds a WHERE clause on the
-  primary key.
+- If passed a **fieldmapper instance**, it extracts fields and values. **No WHERE clause is added**: without `where()`,
+  every row is updated. [Repository.update()](classes/repository.md) adds one on the primary key.
 - If passed a **fieldmapper class** or **string**, you must provide values and WHERE conditions manually.
 
 The `values()` method accepts a dict of `{field: value}` pairs where values can be:
@@ -903,10 +911,9 @@ class Publisher:
     id = 'id_publisher'
     name = 'name'
 
-# UPDATE from a fieldmapper instance — WHERE on pk is automatic
+# UPDATE from a fieldmapper instance — the WHERE clause must be explicit
 record = Publisher(name='some publisher name')
-record.id_publisher = 5
-qry = Update(PgSqlDialect()).table(record)
+qry = Update(PgSqlDialect()).table(record).where(Publisher.id, "=", 5)
 # output: ('UPDATE "publisher" SET "name"=%s WHERE "id_publisher" = %s', ['some publisher name', 5])
 print(qry.assemble())
 

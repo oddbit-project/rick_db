@@ -93,6 +93,11 @@ class TestOrderLimit:
         )
         assert sql == result
 
+    def test_order_with_mixed_directions(self):
+        qry = Select(PgSqlDialect()).from_(TABLE_NAME, "*")
+        sql, _ = qry.order({"a": "ASC", "b": "DESC", "c": "asc"}).assemble()
+        assert sql.endswith(' ORDER BY "a" ASC,"b" DESC,"c" asc')
+
     @pytest.mark.parametrize("page, page_rows, result", page_limit())
     def test_page(self, page, page_rows, result):
         sql, _ = (

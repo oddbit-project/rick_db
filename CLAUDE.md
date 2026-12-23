@@ -208,7 +208,7 @@ Select(dialect).from_(User)\
 
 #### Grouped WHERE with parentheses
 
-For complex boolean logic, use `where_and()` or `where_or()` to open a parenthesized group, and `where_end()` to close it. `where_and()` groups conditions joined by `AND` inside parentheses; `where_or()` groups conditions joined by `OR`. Groups can be nested. The builder tracks open/close balance — calling `.assemble()` on an unbalanced query raises an error via `validate()`.
+For complex boolean logic, use `where_and()` or `where_or()` to open a parenthesized group, and `where_end()` to close it. `where_and()` joins the group to the preceding condition with `AND`; `where_or()` joins it with `OR`. Inside the group, `where()` joins with `AND` and `orwhere()` with `OR`. Groups can be nested. The builder tracks open/close balance — calling `.assemble()` on an unbalanced query raises an error via `validate()`.
 
 ```python
 # (name = 'Alice' AND active = true) OR email LIKE '%@admin%'
@@ -223,9 +223,9 @@ Select(dialect).from_(User)\
 # active = true AND (name = 'Alice' OR name = 'Bob')
 Select(dialect).from_(User)\
     .where(User.active, "=", True)\
-    .where_or()\
+    .where_and()\
         .where(User.name, "=", "Alice")\
-        .where(User.name, "=", "Bob")\
+        .orwhere(User.name, "=", "Bob")\
     .where_end()\
     .assemble()
 ```
@@ -243,8 +243,8 @@ Select(dialect).from_(User).where(Literal("LENGTH(name)"), ">", 5).assemble()
 # Literal as column
 Select(dialect).from_(User, [User.name, Literal("COUNT(*) AS total")]).assemble()
 
-# Literal as table
-Select(dialect).from_(Literal("generate_series(1, 10) AS n")).assemble()
+# Literal as table (rendered as a subquery)
+Select(dialect).from_(Literal("SELECT generate_series(1, 10) AS n")).assemble()
 ```
 
 #### Fn helper functions
@@ -367,7 +367,7 @@ Select(dialect).from_(User)\
 
 #### ORDER BY, LIMIT, pagination
 
-`order(fields, order=ASC)` adds ORDER BY. Accepts a single field, a list of fields (all same direction), or a dict `{field: "ASC"|"DESC"}` for mixed ordering. `limit(n, offset=None)` sets LIMIT/OFFSET directly. `page(page_number, rows_per_page)` is a convenience that calculates the offset from a 1-indexed page number (first page is 1).
+`order(fields, order=ASC)` adds ORDER BY. Accepts a single field, a list of fields (all same direction), or a dict `{field: "ASC"|"DESC"}` for mixed ordering. `limit(n, offset=None)` sets LIMIT/OFFSET directly; `limit(None, offset)` sets only the offset. `page(page_number, rows_per_page)` is a convenience that calculates the offset from a 1-indexed page number (first page is 1).
 
 ```python
 # Order ASC (default) / DESC
@@ -433,14 +433,14 @@ Insert(dialect).into(user).returning([User.id, User.name]).assemble()
 
 ### Update
 
-`Update` builds UPDATE statements. `table()` sets the target — if passed a fieldmapper instance, it extracts fields, values, and adds a WHERE clause on the primary key automatically. `values()` accepts a dict of `{field: value}` pairs; values can be scalars (parameterized), `Literal` expressions (e.g. for incrementing), or `Select` subqueries. `where()` and `orwhere()` work identically to Select, including IN/NOT IN with lists and subqueries. `returning()` adds a RETURNING clause (PostgreSQL).
+`Update` builds UPDATE statements. `table()` sets the target — if passed a fieldmapper instance, it extracts fields and values. No WHERE clause is added: without `where()`, every row is updated (`Repository.update()` does add one on the primary key). `values()` accepts a dict of `{field: value}` pairs; values can be scalars (parameterized), `Literal` expressions (e.g. for incrementing), or `Select` subqueries. `where()` and `orwhere()` work identically to Select, including IN/NOT IN with lists and subqueries. `returning()` adds a RETURNING clause (PostgreSQL).
 
 ```python
 # Basic update
 Update(dialect).table(User).values({"name": "Bob"}).where(User.id, "=", 1).assemble()
 
 # From fieldmapper object
-Update(dialect).table(user).assemble()  # uses object's fields/values, WHERE on pk
+Update(dialect).table(user).where(User.id, "=", user.id).assemble()  # uses object's fields/values
 
 # Literal expression in value (e.g. increment)
 Update(dialect).table(User).values({"counter": Literal('"counter" + 1')}).where(User.id, "=", 1).assemble()
@@ -494,7 +494,7 @@ Delete(dialect).from_(User)\
 ```python
 # Basic CTE
 cte_query = Select(dialect).from_(User, [User.id, User.name]).where(User.active, "=", True)
-main_query = Select(dialect).from_(Literal("active_users"))
+main_query = Select(dialect).from_("active_users")
 With(dialect).clause("active_users", cte_query).query(main_query).assemble()
 
 # Multiple CTEs
@@ -667,4 +667,4 @@ tox -e flake
 - SQLite has no `ILIKE`; DbGrid uses `UPPER()` for case-insensitive search
 - Migration `execute()` is not fully transactional between SQL execution and registration
 - `DefaultProfiler` is thread-safe (protected by lock); `get_events()` returns a snapshot copy
-- Supports Python 3.9+
+- Supports Python 3.10+

@@ -8,7 +8,8 @@ Check [SqlDialect](sqldialect.md) for more details.
 ### Update.**table(table, schema=None)**
 
 Defines the target *table* name and *schema* for update. If *table* is a [Record](record.md) object, it will also load fields and
-values from this object.
+values from this object. No WHERE clause is added; without [where()](#updatewherefield-operatornone-valuenone), every row
+is updated.
 
 Example:
 ```python

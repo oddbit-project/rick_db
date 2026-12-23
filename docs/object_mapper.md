@@ -47,7 +47,7 @@ customer = Customer(id=3, name="John Doe", address="Obere Str.", city="Berlin")
 # output: John Doe
 print(customer.name)  
 
-# output: 'None'
+# output: None
 print(customer.id_country)  
 
 # output: {'address': 'Obere Str.', 'city': 'Berlin', 'id': 3, 'name': 'John Doe'}

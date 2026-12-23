@@ -1359,9 +1359,9 @@ class Select(SqlStatement):
         parts = []
         for row in self._parts_order:
             expr, order = row
-            stmt = []
             if isinstance(expr, collections.abc.Mapping):
                 for field, _order in expr.items():
+                    stmt = []
                     stmt.append(self._dialect.field(field))
                     if _order is None:
                         stmt.append(order)

@@ -16,12 +16,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -101,19 +101,19 @@ jobs:
           name: sbom
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Sign CycloneDX SBOM
-        run: cosign sign-blob --yes sbom-cyclonedx.json --output-signature sbom-cyclonedx.json.sig
+        run: cosign sign-blob --yes sbom-cyclonedx.json --bundle sbom-cyclonedx.json.sigstore.json
 
       - name: Sign SPDX SBOM
-        run: cosign sign-blob --yes sbom-spdx.json --output-signature sbom-spdx.json.sig
+        run: cosign sign-blob --yes sbom-spdx.json --bundle sbom-spdx.json.sigstore.json
 
       - name: Upload SBOMs to release
         uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           files: |
             sbom-cyclonedx.json
-            sbom-cyclonedx.json.sig
+            sbom-cyclonedx.json.sigstore.json
             sbom-spdx.json
-            sbom-spdx.json.sig
+            sbom-spdx.json.sigstore.json

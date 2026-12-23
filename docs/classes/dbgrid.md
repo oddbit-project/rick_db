@@ -30,7 +30,7 @@ Build and returns the default sort dictionary. It can be overridden for specific
 ### DbGrid.**run(qry: Select = None, search_text: str = None, match_fields: dict = None, limit: int = None, offset: int = None, sort_fields: dict = None, search_fields: list = None)**:
 
 Executes a query and returns a tuple with the total row count matching the query, and the records within the specified range 
-defined by *offset* and *limit*, sorted by *sort_fields*.
+defined by *offset* and *limit*, sorted by *sort_fields*. *offset* can be used without *limit*.
 
 If *qry* is None, [DbGrid.default_query()](#dbgriddefault_query) is used. If *search_text* is specified, a **LIKE/ILIKE**
 search is performed in the searchable fields defined in the constructor. Specific search fields can be specified, within
