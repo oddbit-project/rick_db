@@ -39,6 +39,19 @@ class JsonField:
         self.field_name = field_name
         self.dialect = dialect
 
+    def _escape_path(self, path):
+        """
+        Escape a path for the generic (no JSON-capable dialect) expressions
+
+        :param path: JSON path
+        :return: escaped string, without enclosing quotes
+        """
+        escaped = str(path).replace("'", "''")
+        if self.dialect is None:
+            # unknown server: MySQL treats backslash as an escape character
+            escaped = escaped.replace("\\", "\\\\")
+        return escaped
+
     def extract(self, path, alias=None):
         """
         Extract a value from the JSON field
@@ -50,7 +63,7 @@ class JsonField:
         if self.dialect and self.dialect.json_support:
             expr = self.dialect.json_extract(self.field_name, path, alias)
             return Literal(expr)
-        escaped = str(path).replace("'", "''")
+        escaped = self._escape_path(path)
         return Literal(f"JSON_EXTRACT({self.field_name}, '{escaped}')")
 
     def extract_text(self, path, alias=None):
@@ -64,7 +77,7 @@ class JsonField:
         if self.dialect and self.dialect.json_support:
             expr = self.dialect.json_extract_text(self.field_name, path, alias)
             return Literal(expr)
-        escaped = str(path).replace("'", "''")
+        escaped = self._escape_path(path)
         return Literal(f"JSON_EXTRACT({self.field_name}, '{escaped}')")
 
     def contains(self, value):
@@ -93,7 +106,7 @@ class JsonField:
         if self.dialect and self.dialect.json_support:
             expr = self.dialect.json_contains_path(self.field_name, path)
             return Literal(expr)
-        escaped = str(path).replace("'", "''")
+        escaped = self._escape_path(path)
         return Literal(f"JSON_CONTAINS_PATH({self.field_name}, 'one', '{escaped}')")
 
     def __str__(self):
@@ -111,7 +124,7 @@ class JsonField:
         if self.dialect and self.dialect.json_support:
             expr = self.dialect.json_extract(self.field_name, key)
             return JsonField(expr, self.dialect)
-        escaped = str(key).replace("'", "''")
+        escaped = self._escape_path(key)
         field_path = f"JSON_EXTRACT({self.field_name}, '$.{escaped}')"
         return JsonField(field_path, self.dialect)
 

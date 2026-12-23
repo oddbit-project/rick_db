@@ -1,6 +1,6 @@
 import pytest
 
-from rick_db.sql import PgSqlDialect, Select, Literal
+from rick_db.sql import PgSqlDialect, Select, Literal, SqlError
 from .common import TABLE_NAME
 
 
@@ -8,6 +8,10 @@ def limit():
     return [
         ["10", None, 'SELECT "test_table".* FROM "test_table" LIMIT 10'],
         [10, 15, 'SELECT "test_table".* FROM "test_table" LIMIT 10 OFFSET 15'],
+        [10, "15", 'SELECT "test_table".* FROM "test_table" LIMIT 10 OFFSET 15'],
+        [10, 0, 'SELECT "test_table".* FROM "test_table" LIMIT 10 OFFSET 0'],
+        [-1, 5, 'SELECT "test_table".* FROM "test_table" LIMIT ALL OFFSET 5'],
+        [None, None, 'SELECT "test_table".* FROM "test_table"'],
     ]
 
 
@@ -45,6 +49,15 @@ class TestOrderLimit:
             .assemble()
         )
         assert sql == result
+
+    @pytest.mark.parametrize("offset", ["(SELECT 1)", "0; DELETE FROM users", ""])
+    def test_limit_rejects_non_integer_offset(self, offset):
+        with pytest.raises(ValueError):
+            Select(PgSqlDialect()).from_(TABLE_NAME, "*").limit(10, offset).assemble()
+
+    def test_limit_rejects_negative_offset(self):
+        with pytest.raises(SqlError):
+            Select(PgSqlDialect()).from_(TABLE_NAME, "*").limit(10, -1).assemble()
 
     @pytest.mark.parametrize("field, order, result", order())
     def test_order(self, field, order, result):

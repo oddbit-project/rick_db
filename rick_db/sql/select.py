@@ -191,13 +191,20 @@ class Select(SqlStatement):
         """
         LIMIT clause
         :param limit: LIMIT value
-        :param offset: OFFSET value
+        :param offset: OFFSET value; must be an integer >= 0
         :return: self
 
         Example:
             .limit(10)         # LIMIT 10
             .limit(10, 5)      # LIMIT 10 OFFSET 5
         """
+        # both values are rendered into the SQL text, so only integers are stored
+        if limit is not None:
+            limit = int(limit)
+        if offset is not None:
+            offset = int(offset)
+            if offset < 0:
+                raise SqlError("limit(): offset must be >=0")
         self._limit_offset = [limit, offset]
         return self
 

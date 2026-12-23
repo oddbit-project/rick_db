@@ -95,6 +95,20 @@ class BaseDbGridTest:
         assert rows[0].label == self.label % 6
         assert rows[-1].label == self.label % 15
 
+    @pytest.mark.parametrize("offset", ["(SELECT 1)", "0; DELETE FROM grid"])
+    def test_grid_rejects_non_integer_offset(self, conn, monkeypatch, offset):
+        repo = Repository(conn, GridRecord)
+
+        # must be rejected before any query reaches the database
+        def no_cursor():
+            pytest.fail("query executed")
+
+        monkeypatch.setattr(repo, "cursor", no_cursor)
+        with pytest.raises(ValueError):
+            DbGrid(repo, [GridRecord.label]).run(limit=10, offset=offset)
+        with pytest.raises(ValueError):
+            repo.list(repo.select(), limit=10, offset=offset)
+
     def test_grid_sort(self, conn):
         repo = Repository(conn, GridRecord)
         grid = DbGrid(repo, [GridRecord.label])

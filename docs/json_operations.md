@@ -14,8 +14,10 @@ JSON support is available at two levels:
 
 !!! warning "JSON paths are interpolated, not parameterized"
     Unlike scalar values passed to `where()`/`values()` (which always become bound placeholders), the JSON **path**
-    argument is rendered directly into the SQL text. Embedded single quotes are escaped to prevent the path from
-    breaking out of its string literal, but a path is still SQL, not data. **Do not build JSON paths from untrusted
+    argument is rendered directly into the SQL text. Embedded single quotes (and backslashes, on MySQL and
+    ClickHouse) are escaped to prevent the path from breaking out of its string literal, including when the path is already
+    quoted. Use `Literal` to pass a SQL expression as the path. With the MySQL `NO_BACKSLASH_ESCAPES` mode, a
+    path containing a backslash reaches the server with it doubled. Even so, a path is still SQL, not data. **Do not build JSON paths from untrusted
     input.** If a path must come from user input, validate it against an allow-list of known keys first. The
     **value** compared against a JSON expression (e.g. in `json_where()` or `contains()`) is parameterized and safe.
 
