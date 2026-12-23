@@ -23,6 +23,9 @@
 - **repository.py, sql/select.py**: `Repository.list()` and `DbGrid.run()` now apply `offset` when there is no `limit`; it was silently ignored. A negative or non-numeric `offset` without a limit therefore raises an error now. `Select.limit(None, offset)` is now valid (#34).
 - **sql/select.py**: An unlimited query (`Select.limit(-1)`) now renders valid SQL on SQLite, MySQL and ClickHouse, which reject `LIMIT ALL`. A custom dialect can set `limit_all`.
 
+### Dependencies
+- **setup.cfg**: The minimum versions are now `setuptools` 84.2.1, and `psycopg2` / `psycopg2-binary` 2.9.13 for the `pgsql` and `pgsql-binary` extras. Development dependencies were updated as well; where the latest release no longer supports Python 3.10, that version keeps the last compatible one.
+
 ### CI
 - **sbom.yml**: Syft and Grype are installed from pinned releases with checksum verification. Scanning runs without write permissions, and signing and upload moved to a separate job. The Dependency-Track key is only exposed to its upload step (#25).
 - **publish.yml**: Build and publish are separate jobs, and all actions are pinned to commit SHAs. Publishing uses the `pypi` environment, and switches to Trusted Publishing once the `PYPI_API_TOKEN` secret is deleted (#26).
