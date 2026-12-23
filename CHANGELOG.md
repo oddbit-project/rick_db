@@ -1,5 +1,27 @@
 # Changelog
 
+## [Unreleased]
+
+### Security
+
+#### High
+- **sql/select.py**: `Select.limit()` now converts `limit` and `offset` to integers. A string `offset` passed through `DbGrid.run()`, `Repository.list()` or `Select.limit()` was previously written into the SQL text unchanged. A non-numeric string now raises `ValueError`, and a negative offset raises `SqlError` (#20).
+
+#### Medium
+- **sql/dialect.py, sql/common.py**: JSON paths on MySQL and ClickHouse, and in a `JsonField` without a dialect, now escape backslashes, which both servers treat as an escape character inside string literals. Callers that doubled backslashes in JSON paths themselves must stop doing so. With the MySQL `NO_BACKSLASH_ESCAPES` mode, a backslash in a path now reaches the server doubled (#21).
+- **sql/dialect.py**: ClickHouse identifiers now escape backslashes. Previously a name containing `\"` could close the identifier early, e.g. making `drop_table()` drop another table (#22).
+- **sql/dialect.py**: JSON paths that start with a quote are no longer passed to the SQL text unescaped. Paths that are already quoted (`'$.name'`) still work, unless they contain backslash escapes such as `\'`; pass those unquoted. To pass a SQL expression as the path, wrap it in `Literal` (#23).
+
+### Fixed
+- **repository.py, backend/clickhouse/repository.py**: `fetch_pk()`, `valid_pk()` and `delete_pk()` now raise `RepositoryError` when the key is `None`, and the cached SQL no longer depends on the key value. Previously a `None` key cached malformed SQL and broke later calls on the same repository instance (#24).
+
+### CI
+- **sbom.yml**: Syft and Grype are installed from pinned releases with checksum verification. Scanning runs without write permissions, and signing and upload moved to a separate job. The Dependency-Track key is only exposed to its upload step (#25).
+- **publish.yml**: Build and publish are separate jobs, and all actions are pinned to commit SHAs. Publishing uses the `pypi` environment, and switches to Trusted Publishing once the `PYPI_API_TOKEN` secret is deleted (#26).
+
+### Examples
+- **docker-compose.yml**: The example databases listen on `127.0.0.1` only, and ClickHouse access management is no longer enabled (#27).
+
 ## [2.3.0]
 
 ### Added
