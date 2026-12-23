@@ -5,6 +5,8 @@ from rick_db.sql import (
     Literal,
     PgSqlDialect,
     DefaultSqlDialect,
+    MySqlSqlDialect,
+    ClickHouseSqlDialect,
     JsonField,
     PgJsonField,
     SqlError,
@@ -426,3 +428,94 @@ class TestSelectJsonIntegration:
         jf = select.json_field("data")
         assert isinstance(jf, JsonField)
         assert not isinstance(jf, PgJsonField)
+
+
+# paths that try to close the string literal and append SQL
+QUOTED_PATHS = [
+    ("'$.a') OR 1=1 -- ", "'''$.a'') OR 1=1 -- '"),
+    ("'$.a') OR ('1'='1'", "'$.a'') OR (''1''=''1'"),
+    ("\"$.a\") OR 1=1 -- ", "'\"$.a\") OR 1=1 -- '"),
+    ("'", "''''"),
+]
+
+
+class TestJsonPathEscaping:
+    @pytest.mark.parametrize("path, literal", QUOTED_PATHS)
+    @pytest.mark.parametrize("dialect", [MySqlSqlDialect(), ClickHouseSqlDialect()])
+    def test_contains_path_leading_quote_is_escaped(self, dialect, path, literal):
+        result = dialect.json_contains_path("data", path)
+        assert result.endswith(", " + literal + ")")
+
+    @pytest.mark.parametrize("path, literal", QUOTED_PATHS)
+    def test_extract_leading_quote_is_escaped(self, path, literal):
+        d = MySqlSqlDialect()
+        assert d.json_extract("data", path) == f"JSON_EXTRACT(`data`, {literal})"
+        assert (
+            d.json_extract_text("data", path)
+            == f"JSON_UNQUOTE(JSON_EXTRACT(`data`, {literal}))"
+        )
+
+    @pytest.mark.parametrize("path, literal", QUOTED_PATHS)
+    def test_path_query_leading_quote_is_escaped(self, path, literal):
+        result = PgSqlDialect().json_path_query("data", path)
+        assert result == f'"data"::jsonb @? {literal}'
+
+    def test_path_query_keeps_double_quoted_jsonpath(self):
+        # double quotes are jsonpath syntax, not SQL quoting
+        result = PgSqlDialect().json_path_query("data", '"a" == $.b')
+        assert result == "\"data\"::jsonb @? '\"a\" == $.b'"
+        result = PgSqlDialect().json_path_query("data", '"a"')
+        assert result == "\"data\"::jsonb @? '\"a\"'"
+
+    def test_pre_quoted_path_with_doubled_quote_is_unchanged(self):
+        # already a valid literal: must not be escaped twice
+        result = MySqlSqlDialect().json_extract("data", "'$.it''s'")
+        assert result == "JSON_EXTRACT(`data`, '$.it''s')"
+
+    def test_literal_path_is_emitted_verbatim(self):
+        result = MySqlSqlDialect().json_extract("data", Literal("CONCAT('$.', k)"))
+        assert result == "JSON_EXTRACT(`data`, CONCAT('$.', k))"
+        result = PgSqlDialect().json_path_query("data", Literal("k::jsonpath"))
+        assert result == '"data"::jsonb @? k::jsonpath'
+
+    @pytest.mark.parametrize(
+        "path, literal",
+        [
+            ("$.a\\') OR 1=1 -- ", "'$.a\\\\'') OR 1=1 -- '"),
+            ("$.a\\", "'$.a\\\\'"),
+        ],
+    )
+    def test_backslash_is_escaped(self, path, literal):
+        d = MySqlSqlDialect()
+        assert d.json_extract("data", path) == f"JSON_EXTRACT(`data`, {literal})"
+        assert (
+            d.json_extract_text("data", path)
+            == f"JSON_UNQUOTE(JSON_EXTRACT(`data`, {literal}))"
+        )
+        assert (
+            d.json_contains_path("data", path)
+            == f"JSON_CONTAINS_PATH(`data`, 'one', {literal})"
+        )
+        d = ClickHouseSqlDialect()
+        key = literal.replace("$.", "")
+        assert d.json_extract("data", path) == f'JSONExtractString("data", {key})'
+        assert d.json_extract_text("data", path) == f'JSONExtractString("data", {key})'
+        assert d.json_contains_path("data", path) == f'JSON_EXISTS("data", {literal})'
+
+    def test_backslash_is_literal_on_postgres(self):
+        result = PgSqlDialect().json_extract("data", "a\\b")
+        assert result == "\"data\"->>'a\\b'"
+
+    def test_backslash_is_escaped_without_dialect(self):
+        # the target server is unknown and may be MySQL
+        jf = JsonField("data")
+        path = "$.a\\') OR 1=1 -- "
+        literal = "'$.a\\\\'') OR 1=1 -- '"
+        assert str(jf.extract(path)) == f"JSON_EXTRACT(data, {literal})"
+        assert str(jf.extract_text(path)) == f"JSON_EXTRACT(data, {literal})"
+        assert str(jf.has_path(path)) == f"JSON_CONTAINS_PATH(data, 'one', {literal})"
+        assert str(jf["a\\'"]) == "JSON_EXTRACT(data, '$.a\\\\''')"
+
+    def test_backslash_is_literal_on_sqlite(self):
+        jf = JsonField("data", Sqlite3SqlDialect())
+        assert str(jf.extract("$.a\\b")) == "JSON_EXTRACT(data, '$.a\\b')"

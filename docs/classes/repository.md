@@ -72,7 +72,8 @@ be a positive integer. Invalid arguments raise `RepositoryError`.
 ### Repository.**fetch_pk(pk_value)**
 
 Attempt to read a record  from the database by primary key value. It will return a record of the defined record_type on 
-success, None if no record exists. Will raise **RepositoryError** if the record_type doesn't have a primary key definition.
+success, None if no record exists. Will raise **RepositoryError** if the record_type doesn't have a primary key definition,
+or if *pk_value* is None.
 
 Example:
 ```python
@@ -226,7 +227,8 @@ if id is not None:
 
 ### Repository.**delete_pk(pk_value)**
 
-Remove a record identified by primary key value.  If no primary key is defined, will raise **RepositoryError**. 
+Remove a record identified by primary key value.  If no primary key is defined, or *pk_value* is None, will raise
+**RepositoryError**.
 
 Example:
 ```python
@@ -267,7 +269,7 @@ idx_records = repo.map_result_id(records)
 ### Repository.**valid_pk(pk_value)**
 
 Returns True if a row exists with a primary key value matching *pk_value*, or False otherwise. If no primary key is
-defined, raises **RepositoryError**.
+defined, or *pk_value* is None, raises **RepositoryError**.
 
 Example:
 ```python

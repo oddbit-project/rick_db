@@ -60,6 +60,21 @@ class SqlDialect:
         """
         return "'" + str(value).replace("'", "''") + "'"
 
+    def _path_literal(self, path, quotes="'\""):
+        """
+        Render a JSON path as a SQL string literal. A path already enclosed in quotes
+        is unwrapped and escaped again, so its content never reaches the SQL text raw.
+
+        :param path: JSON path; non-string values (e.g. Literal) are returned unchanged
+        :param quotes: characters accepted as enclosing quotes
+        :return: quoted string literal, or path if not a string
+        """
+        if not isinstance(path, str):
+            return path
+        if len(path) > 1 and path[0] in quotes and path[-1] == path[0]:
+            path = path[1:-1].replace(path[0] * 2, path[0])
+        return self._quote_str(path)
+
     def table(self, table_name, alias=None, schema=None):
         """
         Quotes a table name
@@ -194,13 +209,7 @@ class SqlDialect:
 
         field_expr = self._json_field_expr(field)
 
-        if (
-            isinstance(path, str)
-            and not path.startswith("'")
-            and not path.startswith('"')
-        ):
-            path = self._quote_str(path)
-
+        path = self._path_literal(path)
         expr = self._json_extract.format(field=field_expr, path=path)
 
         if alias:
@@ -226,13 +235,7 @@ class SqlDialect:
 
         field_expr = self._json_field_expr(field)
 
-        if (
-            isinstance(path, str)
-            and not path.startswith("'")
-            and not path.startswith('"')
-        ):
-            path = self._quote_str(path)
-
+        path = self._path_literal(path)
         expr = self._json_extract_text.format(field=field_expr, path=path)
 
         if alias:
@@ -283,13 +286,7 @@ class SqlDialect:
 
         field_expr = self._json_field_expr(field)
 
-        if (
-            isinstance(path, str)
-            and not path.startswith("'")
-            and not path.startswith('"')
-        ):
-            path = self._quote_str(path)
-
+        path = self._path_literal(path)
         expr = self._json_contains_path.format(field=field_expr, path=path)
 
         if alias:
@@ -490,9 +487,8 @@ class PgSqlDialect(SqlDialect):
         """
         field_expr = self._json_field_expr(field)
 
-        if not path.startswith("'"):
-            path = self._quote_str(path)
-
+        # double quotes are jsonpath syntax, only single quotes mark a SQL literal
+        path = self._path_literal(path, "'")
         expr = f"{field_expr}::jsonb @? {path}"
 
         if alias:
@@ -526,6 +522,20 @@ class MySqlSqlDialect(SqlDialect):
         escaped = identifier.replace("`", "``")
         return f"`{escaped}`"
 
+    @staticmethod
+    def _quote_str(value):
+        """
+        Quote a value as a SQL string literal. MySQL treats backslash as an escape
+        character inside string literals, so it is doubled as well. With the
+        NO_BACKSLASH_ESCAPES sql_mode the result is still a single literal, but a
+        backslash in the value reaches the server doubled.
+
+        :param value: value to quote
+        :return: quoted string literal
+        """
+        escaped = str(value).replace("\\", "\\\\").replace("'", "''")
+        return f"'{escaped}'"
+
 
 class ClickHouseSqlDialect(SqlDialect):
     """
@@ -546,6 +556,30 @@ class ClickHouseSqlDialect(SqlDialect):
         self._json_extract_text = "JSONExtractString({field}, {path})"
         self._json_contains = "JSONHas({field}, {value})"
         self._json_contains_path = "JSON_EXISTS({field}, {path})"
+
+    @lru_cache(maxsize=256)
+    def _qi(self, identifier):
+        """
+        Quote a SQL identifier. ClickHouse treats backslash as an escape character
+        inside quoted identifiers, so it is doubled as well as double-quotes.
+
+        :param identifier: identifier name (table, field, schema, database)
+        :return: quoted identifier string, e.g. '"my_table"'
+        """
+        escaped = identifier.replace("\\", "\\\\").replace('"', '""')
+        return f'"{escaped}"'
+
+    @staticmethod
+    def _quote_str(value):
+        """
+        Quote a value as a SQL string literal. ClickHouse treats backslash as an escape
+        character inside string literals, so it is doubled as well.
+
+        :param value: value to quote
+        :return: quoted string literal
+        """
+        escaped = str(value).replace("\\", "\\\\").replace("'", "''")
+        return f"'{escaped}'"
 
     def _ch_path_expr(self, path):
         """

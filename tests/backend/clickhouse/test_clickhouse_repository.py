@@ -241,6 +241,20 @@ class TestClickHouseRepository:
         assert repo.valid_pk(1) is True
         assert repo.valid_pk(999) is False
 
+    def test_none_pk_does_not_poison_cache(self, conn):
+        # make ALTER TABLE ... DELETE synchronous
+        conn.client.set_client_setting("mutations_sync", 1)
+        repo = ClickHouseRepository(conn, User)
+        for method in (repo.fetch_pk, repo.valid_pk, repo.delete_pk):
+            with pytest.raises(RepositoryError):
+                method(None)
+
+        assert repo.fetch_pk(1).id == 1
+        assert repo.valid_pk(1) is True
+        repo.delete_pk(1)
+        assert repo.valid_pk(1) is False
+        assert repo.valid_pk(2) is True
+
     def test_exists(self, conn):
         repo = ClickHouseRepository(conn, User)
         # name "aragorn" exists with id=1, so checking with other id should be True

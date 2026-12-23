@@ -180,6 +180,24 @@ class TestClickHouseManager:
         mgr.drop_table("animal")
         assert mgr.table_exists("animal") is False
 
+    def test_drop_table_backslash_name(self, ch_backend):
+        mgr = ClickHouseManager(ch_backend)
+        name = 'x\\", animal -- '
+        with mgr.conn() as conn:
+            with conn.cursor() as c:
+                c.exec(create_table)
+                c.exec(
+                    "CREATE TABLE {} (id Int32) ENGINE = Memory".format(
+                        mgr.dialect.table(name)
+                    )
+                )
+        assert name in mgr.tables()
+        mgr.drop_table(name)
+        assert name not in mgr.tables()
+        # the injected second target must survive
+        assert mgr.table_exists("animal") is True
+        mgr.drop_table("animal")
+
     def test_drop_view(self, ch_backend):
         mgr = ClickHouseManager(ch_backend)
         with mgr.conn() as conn:

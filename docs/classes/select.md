@@ -137,7 +137,8 @@ print(qry)
 
 ### Select.**limit(limit: int, offset: int = None)**
 
-Adds an **LIMIT**/**OFFSET** clause.
+Adds an **LIMIT**/**OFFSET** clause. Both values are converted with `int()`, so a non-numeric string raises
+`ValueError`. A negative *offset* raises `SqlError`.
 
 Example:
 

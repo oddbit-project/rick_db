@@ -227,17 +227,17 @@ class Repository(GenericRepository):
                 )
             )
 
+        if pk_value is None:
+            raise RepositoryError("fetch_pk(): missing primary key value")
+
         qry = self.query_cache.get("find_pk")
         if qry is None:
-            qry, values = (
-                self.select().where(self.pk, "=", pk_value).limit(1).assemble()
-            )
+            # cached for any key: the SQL must not depend on pk_value
+            qry, _ = self.select().where(self.pk, "=", 0).limit(1).assemble()
             self.query_cache.set("find_pk", qry)
-        else:
-            values = [pk_value]
 
         with self.cursor() as c:
-            return c.fetchone(qry, values, self._record)
+            return c.fetchone(qry, [pk_value], self._record)
 
     def fetch_one(self, qry: Select, cls=None) -> Optional[object]:
         """
@@ -440,19 +440,21 @@ class Repository(GenericRepository):
         if self.pk is None:
             raise RepositoryError("delete_pk(): record has no primary key")
 
+        if pk_value is None:
+            raise RepositoryError("delete_pk(): missing primary key value")
+
         sql = self.query_cache.get("delete_pk")
         if sql is None:
-            sql, values = (
+            # cached for any key: the SQL must not depend on pk_value
+            sql, _ = (
                 Delete(self.dialect)
                 .from_(self._record)
-                .where(self.pk, "=", pk_value)
+                .where(self.pk, "=", 0)
                 .assemble()
             )
             self.query_cache.set("delete_pk", sql)
-        else:
-            values = [pk_value]
         with self.cursor() as c:
-            c.exec(sql, values)
+            c.exec(sql, [pk_value])
 
     def delete_where(self, where_clauses: list):
         """
@@ -500,16 +502,17 @@ class Repository(GenericRepository):
         if self.pk is None:
             raise RepositoryError("valid_pk(): missing primary key")
 
+        if pk_value is None:
+            raise RepositoryError("valid_pk(): missing primary key value")
+
         sql = self.query_cache.get("valid_pk")
-        values = [pk_value]
         if sql is None:
-            sql, values = (
-                self.select(self.pk).where(self.pk, "=", pk_value).limit(1).assemble()
-            )
+            # cached for any key: the SQL must not depend on pk_value
+            sql, _ = self.select(self.pk).where(self.pk, "=", 0).limit(1).assemble()
             self.query_cache.set("valid_pk", sql)
 
         with self.cursor() as c:
-            result = c.fetchone(sql, values, cls=self._record)
+            result = c.fetchone(sql, [pk_value], cls=self._record)
             return result is not None
 
     def exec(self, sql, values=None, cls=None, useCls=True):
