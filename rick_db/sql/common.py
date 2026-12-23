@@ -29,6 +29,9 @@ class JsonField:
     for the existence of paths.
     """
 
+    # SQL expression of a nested field; None for a plain column
+    _nested = None
+
     def __init__(self, field_name, dialect=None):
         """
         Initialize a JsonField
@@ -39,6 +42,26 @@ class JsonField:
         self.field_name = field_name
         self.dialect = dialect
 
+    @property
+    def _source(self):
+        """
+        Field that operations apply to: the column name, or a Literal if nested
+        """
+        return self.field_name if self._nested is None else self._nested
+
+    def _extract_nested(self, key):
+        """
+        Expression for a key that keeps the JSON type, as json_extract() may
+        return text, which can't be accessed any further
+
+        :param key: key or path
+        :return: SQL expression string
+        """
+        extract = getattr(
+            self.dialect, "json_extract_object", self.dialect.json_extract
+        )
+        return extract(self._source, key)
+
     def _escape_path(self, path):
         """
         Escape a path for the generic (no JSON-capable dialect) expressions
@@ -47,8 +70,8 @@ class JsonField:
         :return: escaped string, without enclosing quotes
         """
         escaped = str(path).replace("'", "''")
-        if self.dialect is None:
-            # unknown server: MySQL treats backslash as an escape character
+        if not getattr(self.dialect, "literal_backslash", False):
+            # possibly MySQL, which treats backslash as an escape character
             escaped = escaped.replace("\\", "\\\\")
         return escaped
 
@@ -61,7 +84,7 @@ class JsonField:
         :return: Literal SQL expression
         """
         if self.dialect and self.dialect.json_support:
-            expr = self.dialect.json_extract(self.field_name, path, alias)
+            expr = self.dialect.json_extract(self._source, path, alias)
             return Literal(expr)
         escaped = self._escape_path(path)
         return Literal(f"JSON_EXTRACT({self.field_name}, '{escaped}')")
@@ -75,7 +98,7 @@ class JsonField:
         :return: Literal SQL expression
         """
         if self.dialect and self.dialect.json_support:
-            expr = self.dialect.json_extract_text(self.field_name, path, alias)
+            expr = self.dialect.json_extract_text(self._source, path, alias)
             return Literal(expr)
         escaped = self._escape_path(path)
         return Literal(f"JSON_EXTRACT({self.field_name}, '{escaped}')")
@@ -92,7 +115,7 @@ class JsonField:
         :return: Literal SQL expression
         """
         if self.dialect and self.dialect.json_support:
-            expr = self.dialect.json_contains(self.field_name, value)
+            expr = self.dialect.json_contains(self._source, value)
             return Literal(expr)
         return Literal(f"JSON_CONTAINS({self.field_name}, ?)")
 
@@ -104,7 +127,7 @@ class JsonField:
         :return: Literal SQL expression
         """
         if self.dialect and self.dialect.json_support:
-            expr = self.dialect.json_contains_path(self.field_name, path)
+            expr = self.dialect.json_contains_path(self._source, path)
             return Literal(expr)
         escaped = self._escape_path(path)
         return Literal(f"JSON_CONTAINS_PATH({self.field_name}, 'one', '{escaped}')")
@@ -122,8 +145,11 @@ class JsonField:
             json_field['name']  # Returns the expression to extract the 'name' field
         """
         if self.dialect and self.dialect.json_support:
-            expr = self.dialect.json_extract(self.field_name, key)
-            return JsonField(expr, self.dialect)
+            result = JsonField(
+                self.dialect.json_extract(self._source, key), self.dialect
+            )
+            result._nested = Literal(self._extract_nested(key))
+            return result
         escaped = self._escape_path(key)
         field_path = f"JSON_EXTRACT({self.field_name}, '$.{escaped}')"
         return JsonField(field_path, self.dialect)
@@ -154,7 +180,7 @@ class PgJsonField(JsonField):
         :return: Literal SQL expression
         """
         if self.dialect and hasattr(self.dialect, "json_extract_object"):
-            expr = self.dialect.json_extract_object(self.field_name, path, alias)
+            expr = self.dialect.json_extract_object(self._source, path, alias)
             return Literal(expr)
         return self.extract(path, alias)
 
@@ -167,7 +193,7 @@ class PgJsonField(JsonField):
         :return: Literal SQL expression
         """
         if self.dialect and hasattr(self.dialect, "json_path_query"):
-            expr = self.dialect.json_path_query(self.field_name, path, alias)
+            expr = self.dialect.json_path_query(self._source, path, alias)
             return Literal(expr)
         return self.has_path(path)
 
@@ -200,9 +226,20 @@ class PgJsonField(JsonField):
         # For PostgreSQL we use -> which preserves the JSON type. The key is a
         # string literal (single-quoted), with embedded quotes escaped; double
         # quotes would be parsed as an identifier reference, not a JSON key.
-        key_str = str(key).replace("'", "''")
-        field_path = f"{self.field_name}->'{key_str}'"
+        if self.dialect and self.dialect.json_support:
+            field_path = f"{self.field_name}->{self.dialect._quote_str(key)}"
+            if not isinstance(key, (int, Literal)):
+                key = str(key)
+                if key.isdigit():
+                    # a string is an object key; only integers are array indexes
+                    key = Literal(self.dialect._quote_str(key))
+            nested = self._extract_nested(key)
+        else:
+            field_path = f"{self.field_name}->'{self._escape_path(key)}'"
+            nested = field_path
         result = PgJsonField(field_path, self.dialect, self.is_jsonb)
+        # parenthesised, as a cast would otherwise apply to the key only
+        result._nested = Literal(f"({nested})")
         return result
 
     def __str__(self):
@@ -210,8 +247,8 @@ class PgJsonField(JsonField):
         String representation of the field with appropriate type cast
         """
         if self.is_jsonb:
-            return f"{self.field_name}::jsonb"
-        return f"{self.field_name}::json"
+            return f"{self._source}::jsonb"
+        return f"{self._source}::json"
 
 
 class Fn:

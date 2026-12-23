@@ -14,8 +14,8 @@ JSON support is available at two levels:
 
 !!! warning "JSON paths are interpolated, not parameterized"
     Unlike scalar values passed to `where()`/`values()` (which always become bound placeholders), the JSON **path**
-    argument is rendered directly into the SQL text. Embedded single quotes (and backslashes, on MySQL and
-    ClickHouse) are escaped to prevent the path from breaking out of its string literal, including when the path is already
+    argument is rendered directly into the SQL text. Embedded single quotes (and backslashes, unless the
+    field has a PostgreSQL or SQLite dialect) are escaped to prevent the path from breaking out of its string literal, including when the path is already
     quoted. Use `Literal` to pass a SQL expression as the path. With the MySQL `NO_BACKSLASH_ESCAPES` mode, a
     path containing a backslash reaches the server with it doubled. Even so, a path is still SQL, not data. **Do not build JSON paths from untrusted
     input.** If a path must come from user input, validate it against an allow-list of known keys first. The
@@ -89,7 +89,7 @@ print(expr)
 
 # Check if a path exists
 expr = jf.has_path('name')
-# output: "data" ?? 'name'
+# output: "data" ? 'name'
 print(expr)
 ```
 
@@ -194,12 +194,12 @@ jf = PgJsonField('data', pg)
 
 # Single level
 nested = jf['address']
-# output: data->'address'::jsonb
+# output: ("data"->'address')::jsonb
 print(nested)
 
 # Nested access
 nested = jf['address']['city']
-# output: data->'address'->'city'::jsonb
+# output: (("data"->'address')->'city')::jsonb
 print(nested)
 ```
 
@@ -323,7 +323,7 @@ print(values)
 | `extract_object()` | `->` operator | N/A | N/A | N/A |
 | `path_query()` | `@?` operator | N/A | N/A | N/A |
 | `contains()` | `@>` operator | `JSON_CONTAINS()` | Not built-in | `JSON_CONTAINS()` |
-| `has_path()` | `??` operator | `JSON_CONTAINS_PATH()` | Not built-in | `JSON_CONTAINS_PATH()` |
+| `has_path()` | `?` operator | `JSON_CONTAINS_PATH()` | Not built-in | `JSON_CONTAINS_PATH()` |
 | `as_jsonb()` / `as_json()` | Type casting | N/A | N/A | N/A |
 
 PostgreSQL has native JSON support enabled by default in `PgSqlDialect`. MySQL has JSON support enabled by default
