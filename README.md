@@ -1,6 +1,6 @@
 # rick_db - Simple SQL database layer
 
-[![Tests](https://github.com/oddbit-project/rick_db/workflows/Tests/badge.svg)](https://github.com/oddbit-project/rick_db/actions)
+[![CI](https://github.com/oddbit-project/rick_db/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/oddbit-project/rick_db/actions/workflows/ci.yml)
 [![pypi](https://img.shields.io/pypi/v/rick_db.svg)](https://pypi.org/project/rick_db/)
 [![license](https://img.shields.io/pypi/l/rick-db.svg)](https://github.com/oddbit-project/rick_db/blob/master/LICENSE)
 
