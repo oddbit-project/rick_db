@@ -1068,7 +1068,7 @@ query = (
 query = (
     Select(pg_dialect)
     .from_("users")
-    .where(json_field["address"]["city"], "=", "New York")
+    .where(json_field["address"].extract("city"), "=", "New York")
 )
 ```
 

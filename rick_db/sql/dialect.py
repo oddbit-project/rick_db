@@ -17,6 +17,9 @@ class SqlDialect:
         self.ilike = True  # if true, ILIKE is supported
         self.json_support = False  # if true, JSON operations are supported
 
+        # True if backslash is never an escape character in string literals
+        self.literal_backslash = False
+
         # internal properties
         self._quote_table = '"{table}"'
         self._quote_field = '"{field}"'
@@ -328,7 +331,7 @@ class PgSqlDialect(SqlDialect):
             "{field} @> {value}::jsonb"  # @> contains operator (for JSONB)
         )
         self._json_contains_path = (
-            "{field} ?? {path}"  # ?? checks if path exists (for JSONB)
+            "{field} ? {path}"  # ? checks if a top-level key exists (for JSONB)
         )
 
     def field(self, field, field_alias=None, table=None, schema=None):
@@ -392,11 +395,38 @@ class PgSqlDialect(SqlDialect):
         if isinstance(path, int) or (isinstance(path, str) and path.isdigit()):
             return str(path)
         if isinstance(path, str):
-            if path.startswith("$."):
-                path = path[2:]
-            path = path.strip("'\"")
-            return self._quote_str(path)
+            return self._quote_str(self._strip_path(path))
         return str(path)
+
+    @staticmethod
+    def _strip_path(path):
+        """
+        Reduce a path to a key: strips the jsonpath prefix and enclosing quotes
+
+        :param path: key name or jsonpath expression
+        :return: key name
+        """
+        if path.startswith("$."):
+            path = path[2:]
+        return path.strip("'\"")
+
+    def json_contains_path(self, field, path, alias=None):
+        """
+        Check if a top-level key exists in a JSONB field using the ? operator.
+
+        :param field: JSON field name, table-qualified string, or Literal expression
+        :param path: key name (jsonpath $. prefix is stripped automatically)
+        :param alias: optional alias for the result
+        :return: SQL expression string
+
+        Examples:
+            json_contains_path('data', 'name') -> "data" ? 'name'
+            json_contains_path('data', '$.name') -> "data" ? 'name'
+        """
+        if not isinstance(path, Literal):
+            # the operator only takes text, so numeric keys are quoted as well
+            path = self._strip_path(str(path))
+        return super().json_contains_path(field, path, alias)
 
     def json_extract(self, field, path, alias=None):
         """
@@ -554,6 +584,7 @@ class ClickHouseSqlDialect(SqlDialect):
         # ClickHouse JSON operators use function syntax
         self._json_extract = "JSONExtractString({field}, {path})"
         self._json_extract_text = "JSONExtractString({field}, {path})"
+        self._json_extract_object = "JSONExtractRaw({field}, {path})"
         self._json_contains = "JSONHas({field}, {value})"
         self._json_contains_path = "JSON_EXISTS({field}, {path})"
 
@@ -638,6 +669,24 @@ class ClickHouseSqlDialect(SqlDialect):
             return self._as.join([expr, self._qi(alias)])
         return expr
 
+    def json_extract_object(self, field, path, alias=None):
+        """
+        Extract a value from a JSON field as raw JSON using JSONExtractRaw.
+
+        :param field: JSON field name, table-qualified string, or Literal expression
+        :param path: key name (jsonpath $. prefix is stripped automatically)
+        :param alias: optional alias for the result
+        :return: SQL expression string
+        """
+        field_expr = self._json_field_expr(field)
+        path_expr = self._ch_path_expr(path)
+
+        expr = self._json_extract_object.format(field=field_expr, path=path_expr)
+
+        if alias:
+            return self._as.join([expr, self._qi(alias)])
+        return expr
+
 
 class Sqlite3SqlDialect(SqlDialect):
     def __init__(self):
@@ -645,3 +694,4 @@ class Sqlite3SqlDialect(SqlDialect):
         self.placeholder = "?"
         self.insert_returning = True  # since 3.35.0
         self.ilike = False
+        self.literal_backslash = True

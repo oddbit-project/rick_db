@@ -230,7 +230,7 @@ class TestPgSqlDialectJson:
 
     def test_json_contains_path(self):
         result = self.dialect.json_contains_path("data", "name")
-        assert result == "\"data\" ?? 'name'"
+        assert result == "\"data\" ? 'name'"
 
     def test_json_path_query(self):
         result = self.dialect.json_path_query("data", "$.name")
@@ -284,7 +284,7 @@ class TestPgSqlDialectJson:
 
     def test_json_contains_path_with_alias(self):
         result = self.dialect.json_contains_path("data", "name", "has_name")
-        assert result == "\"data\" ?? 'name' AS \"has_name\""
+        assert result == "\"data\" ? 'name' AS \"has_name\""
 
     def test_pg_path_expr_non_string_non_int(self):
         """Non-string, non-int path values fall through via str()"""
@@ -330,7 +330,7 @@ class TestPgJsonField:
     def test_has_path(self):
         jf = PgJsonField("data", self.dialect)
         result = jf.has_path("name")
-        assert str(result) == "\"data\" ?? 'name'"
+        assert str(result) == "\"data\" ? 'name'"
 
     def test_path_query(self):
         jf = PgJsonField("data", self.dialect)
@@ -519,3 +519,91 @@ class TestJsonPathEscaping:
     def test_backslash_is_literal_on_sqlite(self):
         jf = JsonField("data", Sqlite3SqlDialect())
         assert str(jf.extract("$.a\\b")) == "JSON_EXTRACT(data, '$.a\\b')"
+
+    def test_backslash_is_escaped_with_default_dialect(self):
+        # the generic dialect says nothing about the target server either
+        jf = JsonField("data", DefaultSqlDialect())
+        path = "$.a\\') OR 1=1 -- "
+        literal = "'$.a\\\\'') OR 1=1 -- '"
+        assert str(jf.extract(path)) == f"JSON_EXTRACT(data, {literal})"
+        assert str(jf.has_path(path)) == f"JSON_CONTAINS_PATH(data, 'one', {literal})"
+
+
+class TestNestedJsonField:
+    def test_mysql(self):
+        jf = JsonField("data", MySqlSqlDialect())["$.a"]
+        inner = "JSON_EXTRACT(`data`, '$.a')"
+        assert str(jf["$.b"]) == f"JSON_EXTRACT({inner}, '$.b')"
+        assert str(jf.extract("$.b")) == f"JSON_EXTRACT({inner}, '$.b')"
+        assert (
+            str(jf.extract_text("$.b")) == f"JSON_UNQUOTE(JSON_EXTRACT({inner}, '$.b'))"
+        )
+        assert str(jf.contains("x")) == f"JSON_CONTAINS({inner}, %s)"
+        assert str(jf.has_path("$.b")) == f"JSON_CONTAINS_PATH({inner}, 'one', '$.b')"
+
+    def test_clickhouse_nests_raw_json(self):
+        jf = JsonField("data", ClickHouseSqlDialect())
+        assert str(jf["a"]) == "JSONExtractString(\"data\", 'a')"
+        assert (
+            str(jf["a"]["b"])
+            == "JSONExtractString(JSONExtractRaw(\"data\", 'a'), 'b')"
+        )
+
+    def test_without_dialect(self):
+        jf = JsonField("data")
+        assert (
+            str(jf["a"]["b"]) == "JSON_EXTRACT(JSON_EXTRACT(data, '$.a'), '$.b')"
+        )
+
+    def test_pg_cast_applies_to_whole_expression(self):
+        jf = PgJsonField("data", PgSqlDialect())
+        assert str(jf["a"]["b"]) == "((\"data\"->'a')->'b')::jsonb"
+        assert str(jf.as_json()["a"]) == "(\"data\"->'a')::json"
+
+    def test_field_name_is_a_string(self):
+        for d in (MySqlSqlDialect(), ClickHouseSqlDialect(), PgSqlDialect()):
+            assert isinstance(JsonField("data", d)["a"].field_name, str)
+
+    def test_injected_key_stays_quoted_when_nested(self):
+        jf = JsonField("data", MySqlSqlDialect())["$.a') OR 1=1 -- "]["$.b"]
+        assert "'$.a'') OR 1=1 -- '" in str(jf)
+
+    @pytest.mark.parametrize("dialect", [MySqlSqlDialect(), ClickHouseSqlDialect()])
+    @pytest.mark.parametrize("cls", [JsonField, PgJsonField])
+    def test_injected_backslash_key_stays_quoted_when_nested(self, cls, dialect):
+        jf = cls("data", dialect)["a\\') OR 1=1 -- "]
+        for expr in (jf.extract("$.b"), jf["$.b"], jf.field_name):
+            assert "'a\\\\'') OR 1=1 -- '" in str(expr)
+
+    def test_pg_field_without_dialect_escapes_backslash(self):
+        jf = PgJsonField("data")["a\\') OR 1=1 -- "]
+        assert str(jf) == "(data->'a\\\\'') OR 1=1 -- ')::jsonb"
+
+    @pytest.mark.parametrize("cls", [JsonField, PgJsonField])
+    def test_field_name_can_be_reassigned(self, cls):
+        jf = cls("data", PgSqlDialect())
+        jf.field_name = "other"
+        assert str(jf.extract("a")) == "\"other\"->>'a'"
+        assert str(jf["a"].extract("b")).count('"other"') == 1
+
+    def test_subclass_without_super_init(self):
+        class Custom(JsonField):
+            def __init__(self):
+                self.field_name = "data"
+                self.dialect = PgSqlDialect()
+
+        assert str(Custom().extract("a")) == "\"data\"->>'a'"
+
+    def test_pg_non_string_key_is_quoted(self):
+        class Key:
+            def __str__(self):
+                return "a')::jsonb IS NULL OR 1=1 -- "
+
+        jf = PgJsonField("data", PgSqlDialect())
+        assert str(jf[Key()]) == "(\"data\"->'a'')::jsonb IS NULL OR 1=1 -- ')::jsonb"
+        assert str(jf[1.5]) == "(\"data\"->'1.5')::jsonb"
+
+    def test_pg_numeric_string_is_a_key_and_int_an_index(self):
+        jf = PgJsonField("data", PgSqlDialect())
+        assert str(jf["2024"]) == "(\"data\"->'2024')::jsonb"
+        assert str(jf[0]) == '("data"->0)::jsonb'

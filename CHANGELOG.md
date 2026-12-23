@@ -8,16 +8,20 @@
 - **sql/select.py**: `Select.limit()` now converts `limit` and `offset` to integers. A string `offset` passed through `DbGrid.run()`, `Repository.list()` or `Select.limit()` was previously written into the SQL text unchanged. A non-numeric string now raises `ValueError`, and a negative offset raises `SqlError` (#20).
 
 #### Medium
-- **sql/dialect.py, sql/common.py**: JSON paths on MySQL and ClickHouse, and in a `JsonField` without a dialect, now escape backslashes, which both servers treat as an escape character inside string literals. Callers that doubled backslashes in JSON paths themselves must stop doing so. With the MySQL `NO_BACKSLASH_ESCAPES` mode, a backslash in a path now reaches the server doubled (#21).
+- **sql/dialect.py, sql/common.py**: JSON paths on MySQL and ClickHouse, and in a `JsonField` whose dialect has no JSON support (or is not set), now escape backslashes, which both servers treat as an escape character inside string literals. A custom dialect for a server where backslash is an ordinary character can set `literal_backslash = True`. Callers that doubled backslashes in JSON paths themselves must stop doing so. With the MySQL `NO_BACKSLASH_ESCAPES` mode, a backslash in a path now reaches the server doubled (#21, #31).
 - **sql/dialect.py**: ClickHouse identifiers now escape backslashes. Previously a name containing `\"` could close the identifier early, e.g. making `drop_table()` drop another table (#22).
 - **sql/dialect.py**: JSON paths that start with a quote are no longer passed to the SQL text unescaped. Paths that are already quoted (`'$.name'`) still work, unless they contain backslash escapes such as `\'`; pass those unquoted. To pass a SQL expression as the path, wrap it in `Literal` (#23).
 
 ### Fixed
 - **repository.py, backend/clickhouse/repository.py**: `fetch_pk()`, `valid_pk()` and `delete_pk()` now raise `RepositoryError` when the key is `None`, and the cached SQL no longer depends on the key value. Previously a `None` key cached malformed SQL and broke later calls on the same repository instance (#24).
+- **sql/dialect.py**: `has_path()` / `json_contains_path()` on PostgreSQL now uses the `?` operator and strips a `$.` prefix. Previously it rendered `??`, which PostgreSQL rejects. It checks one top-level key of a `jsonb` value (#29).
+- **sql/common.py, sql/dialect.py**: Chained `JsonField` access (`jf["a"]["b"]`) and further calls on an indexed field now generate valid SQL. On MySQL, keys must still be JSON paths (`jf["$.a"]["$.b"]`). The `::jsonb` / `::json` cast of an indexed `PgJsonField` applies to the whole expression, and with a dialect the column name is quoted: `("data"->'a')::jsonb` (#30).
+- **sql/dialect.py**: Added `ClickHouseSqlDialect.json_extract_object()`, which returns raw JSON with `JSONExtractRaw`. `PgJsonField.extract_object()` with a ClickHouse dialect now uses it instead of `JSONExtractString` (#30).
 
 ### CI
 - **sbom.yml**: Syft and Grype are installed from pinned releases with checksum verification. Scanning runs without write permissions, and signing and upload moved to a separate job. The Dependency-Track key is only exposed to its upload step (#25).
 - **publish.yml**: Build and publish are separate jobs, and all actions are pinned to commit SHAs. Publishing uses the `pypi` environment, and switches to Trusted Publishing once the `PYPI_API_TOKEN` secret is deleted (#26).
+- **ci.yml**: Actions are pinned to commit SHAs. Added a monthly Dependabot configuration for GitHub Actions (#32).
 
 ### Examples
 - **docker-compose.yml**: The example databases listen on `127.0.0.1` only, and ClickHouse access management is no longer enabled (#27).
