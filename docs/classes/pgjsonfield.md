@@ -143,8 +143,8 @@ print(expr)
 
 ### PgJsonField.**has_path(path)**
 
-*Inherited from [JsonField](jsonfield.md).* Check if a top-level key exists using the `?` operator, which
-PostgreSQL only provides for `jsonb` columns.
+*Inherited from [JsonField](jsonfield.md).* Check if a top-level key exists using the `?` operator. As
+PostgreSQL only provides it for `jsonb`, the field is cast if it is marked as `json`. The same applies to `contains()`.
 
 ```python
 from rick_db.sql import PgJsonField

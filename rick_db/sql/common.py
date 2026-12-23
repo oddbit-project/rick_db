@@ -1,3 +1,7 @@
+import json
+import re
+
+
 class SqlError(Exception):
     pass
 
@@ -18,6 +22,24 @@ class Literal:
 # because Literal is also a typing keyword
 class L(Literal):
     pass
+
+
+def key_to_path(key):
+    """
+    Convert an object key or array index to a JSON path. Keys that are not plain
+    identifiers are quoted, unless they contain path syntax.
+
+    :param key: object key, array index, or JSON path
+    :return: JSON path, e.g. $.name, $."first-name" or $[0]
+    """
+    if isinstance(key, int):
+        return f"$[{key}]"
+    key = str(key)
+    if key == "$" or key.startswith(("$.", "$[", "$*")):
+        return key
+    if not re.search(r'[.\[*"]', key) and not re.fullmatch(r"[A-Za-z_]\w*", key, re.A):
+        key = json.dumps(key, ensure_ascii=False)
+    return f"$.{key}"
 
 
 class JsonField:
@@ -48,6 +70,13 @@ class JsonField:
         Field that operations apply to: the column name, or a Literal if nested
         """
         return self.field_name if self._nested is None else self._nested
+
+    @property
+    def _search_source(self):
+        """
+        Field that contains() and has_path() apply to
+        """
+        return self._source
 
     def _extract_nested(self, key):
         """
@@ -115,7 +144,7 @@ class JsonField:
         :return: Literal SQL expression
         """
         if self.dialect and self.dialect.json_support:
-            expr = self.dialect.json_contains(self._source, value)
+            expr = self.dialect.json_contains(self._search_source, value)
             return Literal(expr)
         return Literal(f"JSON_CONTAINS({self.field_name}, ?)")
 
@@ -127,7 +156,7 @@ class JsonField:
         :return: Literal SQL expression
         """
         if self.dialect and self.dialect.json_support:
-            expr = self.dialect.json_contains_path(self._source, path)
+            expr = self.dialect.json_contains_path(self._search_source, path)
             return Literal(expr)
         escaped = self._escape_path(path)
         return Literal(f"JSON_CONTAINS_PATH({self.field_name}, 'one', '{escaped}')")
@@ -145,13 +174,14 @@ class JsonField:
             json_field['name']  # Returns the expression to extract the 'name' field
         """
         if self.dialect and self.dialect.json_support:
+            key = self.dialect._json_key(key)
             result = JsonField(
                 self.dialect.json_extract(self._source, key), self.dialect
             )
             result._nested = Literal(self._extract_nested(key))
             return result
-        escaped = self._escape_path(key)
-        field_path = f"JSON_EXTRACT({self.field_name}, '$.{escaped}')"
+        escaped = self._escape_path(key_to_path(key))
+        field_path = f"JSON_EXTRACT({self.field_name}, '{escaped}')"
         return JsonField(field_path, self.dialect)
 
 
@@ -170,6 +200,16 @@ class PgJsonField(JsonField):
         """
         super().__init__(field_name, dialect)
         self.is_jsonb = is_jsonb
+
+    @property
+    def _search_source(self):
+        """
+        Field that contains() and has_path() apply to; PostgreSQL only has these
+        operators for jsonb
+        """
+        if self.is_jsonb or not hasattr(self.dialect, "json_path_query"):
+            return self._source
+        return Literal(f"{self.dialect._json_field_expr(self._source)}::jsonb")
 
     def extract_object(self, path, alias=None):
         """
@@ -228,12 +268,7 @@ class PgJsonField(JsonField):
         # quotes would be parsed as an identifier reference, not a JSON key.
         if self.dialect and self.dialect.json_support:
             field_path = f"{self.field_name}->{self.dialect._quote_str(key)}"
-            if not isinstance(key, (int, Literal)):
-                key = str(key)
-                if key.isdigit():
-                    # a string is an object key; only integers are array indexes
-                    key = Literal(self.dialect._quote_str(key))
-            nested = self._extract_nested(key)
+            nested = self._extract_nested(self.dialect._json_key(key))
         else:
             field_path = f"{self.field_name}->'{self._escape_path(key)}'"
             nested = field_path

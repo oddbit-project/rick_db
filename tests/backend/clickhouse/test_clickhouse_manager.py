@@ -212,20 +212,7 @@ class TestClickHouseManager:
 class TestClickHouseManagerWithPool:
     @pytest.fixture
     def ch_pool(self, ch_settings):
-        try:
-            pool = ClickHouseConnectionPool(**ch_settings, ping=False, minconn=1, maxconn=5)
-        except Exception:
-            pytest.skip("ClickHouse server not available")
-            return
-
-        try:
-            with pool.connection() as conn:
-                with conn.cursor() as c:
-                    c.exec("SELECT 1")
-        except Exception:
-            pool.close()
-            pytest.skip("ClickHouse server not available")
-            return
+        pool = ClickHouseConnectionPool(**ch_settings, ping=False, minconn=1, maxconn=5)
 
         yield pool
 

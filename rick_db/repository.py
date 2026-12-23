@@ -698,6 +698,8 @@ class Repository(GenericRepository):
         )
         if limit:
             qry.limit(limit, offset)
+        elif offset and not qry.has_limit():
+            qry.limit(None, offset)
 
         with self.cursor() as c:
             # count total rows

@@ -1,6 +1,8 @@
 import pytest
 
 from rick_db import Keyset, KeysetError, Repository, fieldmapper
+from rick_db.profiler import DefaultProfiler
+from rick_db.sql import Literal
 
 
 @fieldmapper(tablename="keyset_grid", pk="id_keyset_grid")
@@ -78,3 +80,32 @@ class BaseKeysetIntegrationTest:
     def test_rejects_invalid_limit(self, conn):
         with pytest.raises(KeysetError):
             Keyset(self._repo(conn)).run(0)
+
+    def test_joined_query_with_ambiguous_column(self, conn):
+        # the joined side repeats the key column, which only page 2 filters on
+        repo = self._repo(conn)
+        table = repo.table_name
+        other = repo.select([KeysetRecord.id]).where(KeysetRecord.id, "<=", 20)
+        sql, values = other.assemble()
+        sql = sql.replace(repo.dialect.placeholder, "20")
+        qry = repo.select().join(
+            {Literal(sql): "other"}, KeysetRecord.id, table, KeysetRecord.id
+        )
+
+        rows = self._walk(Keyset(repo), 7, qry=qry)
+
+        assert [row.id for row in rows] == list(range(1, 21))
+
+    def test_does_not_count(self, conn):
+        conn.profiler = DefaultProfiler()
+        repo = self._repo(conn)
+
+        def counts():
+            events = conn.profiler.get_events()
+            return len([e for e in events if "COUNT(*)" in e.query])
+
+        Keyset(repo).run(5)
+        assert counts() == 0
+        # control: list() does count, so the check can see one
+        repo.list(repo.select(), limit=5)
+        assert counts() == 1

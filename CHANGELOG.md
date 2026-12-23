@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.4.0]
 
 ### Security
 
@@ -14,9 +14,14 @@
 
 ### Fixed
 - **repository.py, backend/clickhouse/repository.py**: `fetch_pk()`, `valid_pk()` and `delete_pk()` now raise `RepositoryError` when the key is `None`, and the cached SQL no longer depends on the key value. Previously a `None` key cached malformed SQL and broke later calls on the same repository instance (#24).
-- **sql/dialect.py**: `has_path()` / `json_contains_path()` on PostgreSQL now uses the `?` operator and strips a `$.` prefix. Previously it rendered `??`, which PostgreSQL rejects. It checks one top-level key of a `jsonb` value (#29).
-- **sql/common.py, sql/dialect.py**: Chained `JsonField` access (`jf["a"]["b"]`) and further calls on an indexed field now generate valid SQL. On MySQL, keys must still be JSON paths (`jf["$.a"]["$.b"]`). The `::jsonb` / `::json` cast of an indexed `PgJsonField` applies to the whole expression, and with a dialect the column name is quoted: `("data"->'a')::jsonb` (#30).
+- **sql/dialect.py**: `has_path()` / `json_contains_path()` on PostgreSQL now uses the `?` operator and strips a `$.` prefix. Previously it rendered `??`, which PostgreSQL rejects. It checks one top-level key. Fields marked as `json` are cast to `jsonb` for `has_path()` and `contains()` (#29).
+- **sql/common.py, sql/dialect.py**: Chained `JsonField` access (`jf["a"]["b"]`) and further calls on an indexed field now generate valid SQL. The `::jsonb` / `::json` cast of an indexed `PgJsonField` applies to the whole expression, and with a dialect the column name is quoted: `("data"->'a')::jsonb` (#30).
 - **sql/dialect.py**: Added `ClickHouseSqlDialect.json_extract_object()`, which returns raw JSON with `JSONExtractRaw`. `PgJsonField.extract_object()` with a ClickHouse dialect now uses it instead of `JSONExtractString` (#30).
+- **sql/common.py, sql/dialect.py**: On MySQL, `jf[key]` accepts plain keys and integer indexes as well as JSON paths: `jf["a"]` gives the path `$.a`, `jf["first-name"]` gives `$."first-name"` and `jf[0]` gives `$[0]`. `JsonField` does the same without a dialect, where `jf["$.a"]` gave `$.$.a`; an integer there is now an array index and no longer an object key. With a PostgreSQL dialect, `jf["0"]` is now the key `"0"` and no longer an array index; use `jf[0]` for that.
+- **sql/dialect.py**: On ClickHouse, `has_path()` / `json_contains_path()` accepts a plain key (`has_path("b")`) as well as a path. Previously ClickHouse rejected the plain key.
+- **sql/dialect.py**: On PostgreSQL and ClickHouse, only quotes that enclose the whole JSON key are removed. Previously a key such as `dogs'` lost its last character.
+- **repository.py, sql/select.py**: `Repository.list()` and `DbGrid.run()` now apply `offset` when there is no `limit`; it was silently ignored. A negative or non-numeric `offset` without a limit therefore raises an error now. `Select.limit(None, offset)` is now valid (#34).
+- **sql/select.py**: An unlimited query (`Select.limit(-1)`) now renders valid SQL on SQLite, MySQL and ClickHouse, which reject `LIMIT ALL`. A custom dialect can set `limit_all`.
 
 ### CI
 - **sbom.yml**: Syft and Grype are installed from pinned releases with checksum verification. Scanning runs without write permissions, and signing and upload moved to a separate job. The Dependency-Track key is only exposed to its upload step (#25).

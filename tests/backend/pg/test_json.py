@@ -67,3 +67,21 @@ def test_nested_access_quotes_the_column(conn, cls):
         c.exec("""UPDATE json_docs SET "Data" = '{"a": {"b": "upper"}}' WHERE id = 3""")
     jf = cls("Data", PgSqlDialect())
     assert ids(conn, jf["a"].extract("b"), "=", "upper") == [3]
+
+
+def test_json_column(conn):
+    with conn.cursor() as c:
+        c.exec("ALTER TABLE json_docs ADD COLUMN plain JSON")
+        c.exec("UPDATE json_docs SET plain = data::json")
+    jf = PgJsonField("plain", PgSqlDialect(), is_jsonb=False)
+    assert ids(conn, jf.has_path("a")) == [1, 2]
+    assert ids(conn, jf["a"].has_path("z")) == [2]
+    qry = Select(PgSqlDialect()).from_("json_docs", ["id"]).where(jf.contains(None))
+    with conn.cursor() as c:
+        rows = c.fetchall(qry.assemble()[0], ['{"0": 1}'])
+    assert [r["id"] for r in rows] == [3]
+
+
+def test_numeric_string_key(conn):
+    jf = JsonField("data", PgSqlDialect())
+    assert ids(conn, Literal(str(jf["0"])), "=", "1") == [3]
