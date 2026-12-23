@@ -1,4 +1,4 @@
-RICK_DB_VERSION = ["2", "3", "0"]
+RICK_DB_VERSION = ["2", "4", "0"]
 
 
 def get_version():
