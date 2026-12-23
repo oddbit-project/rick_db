@@ -196,7 +196,9 @@ example of the typical pattern usage of the cache manipulation methods:
     def fetch_pk(self, pk_value) -> Optional[object]:
         
         (...)
-        
+        if pk_value is None:
+            raise RepositoryError("fetch_pk(): missing primary key value")
+
         qry = self.query_cache.get("find_pk")
         if qry is None:
             # cached for any key: the SQL must not depend on pk_value

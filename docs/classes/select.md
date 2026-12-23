@@ -282,7 +282,7 @@ print(qry.assemble())
 Closes a parenthesis **AND** or **OR** block. Please note, to allow the most freedom when building queries,
 Validation of open/closed blocks is only performed on *assemble()*. If the internal open block counter is not 0 on *
 assemble()*,
-a *RuntimeError* is raised.
+a *SqlError* is raised.
 
 See [where_and()](#selectwhere_and) and [where_or()](#selectwhere_or) for usage examples.
 

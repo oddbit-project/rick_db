@@ -222,6 +222,24 @@ expr = jf.extract(0)
 print(expr)
 ```
 
+In bracket notation, an integer is an array index and a string is always an object key:
+
+```python
+from rick_db.sql import PgJsonField
+from rick_db.sql.dialect import PgSqlDialect
+
+pg = PgSqlDialect()
+jf = PgJsonField('data', pg)
+
+nested = jf['items'][0]
+# output: (("data"->'items')->0)::jsonb
+print(nested)
+
+nested = jf['0']
+# output: ("data"->'0')::jsonb
+print(nested)
+```
+
 ## Select helper methods
 
 The `Select` query builder provides convenience methods for JSON operations.

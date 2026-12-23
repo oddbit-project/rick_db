@@ -78,7 +78,8 @@ RickDb does not implement any async functionality, and there are no plans to sup
 ### 1. Install
 
 ```shell
-pip install rick-db
+pip install rick-db                # SQLite only
+pip install rick-db[pgsql-binary]  # with PostgreSQL support
 ```
 
 ### 2. Define a Record

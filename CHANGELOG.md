@@ -22,14 +22,19 @@
 - **sql/dialect.py**: On PostgreSQL and ClickHouse, only quotes that enclose the whole JSON key are removed. Previously a key such as `dogs'` lost its last character.
 - **repository.py, sql/select.py**: `Repository.list()` and `DbGrid.run()` now apply `offset` when there is no `limit`; it was silently ignored. A negative or non-numeric `offset` without a limit therefore raises an error now. `Select.limit(None, offset)` is now valid (#34).
 - **sql/select.py**: An unlimited query (`Select.limit(-1)`) now renders valid SQL on SQLite, MySQL and ClickHouse, which reject `LIMIT ALL`. A custom dialect can set `limit_all`.
+- **sql/select.py**: `Select.order()` with a dict of several fields no longer generates invalid SQL.
+- **docs**: `where_or()` was described as joining the conditions inside the group with `OR`. It joins the group to the preceding condition; use `orwhere()` inside the group. Queries written from the old example return different rows than intended.
+- **docs**: `Update.table(record)` was described as adding a WHERE clause on the primary key. It does not, and without `where()` it updates every row; `Repository.update()` is not affected.
 
 ### Dependencies
 - **setup.cfg**: The minimum versions are now `setuptools` 84.2.1, and `psycopg2` / `psycopg2-binary` 2.9.13 for the `pgsql` and `pgsql-binary` extras. Development dependencies were updated as well; where the latest release no longer supports Python 3.10, that version keeps the last compatible one.
+- Tests and examples now use PostgreSQL 19 and ClickHouse 26.12.
 
 ### CI
 - **sbom.yml**: Syft and Grype are installed from pinned releases with checksum verification. Scanning runs without write permissions, and signing and upload moved to a separate job. The Dependency-Track key is only exposed to its upload step (#25).
 - **publish.yml**: Build and publish are separate jobs, and all actions are pinned to commit SHAs. Publishing uses the `pypi` environment, and switches to Trusted Publishing once the `PYPI_API_TOKEN` secret is deleted (#26).
 - **ci.yml**: Actions are pinned to commit SHAs. Added a monthly Dependabot configuration for GitHub Actions (#32).
+- Updated `actions/checkout` to v7, `actions/setup-python` to v7 and `sigstore/cosign-installer` to v4, which installs Cosign 3. Release SBOMs are now signed as `*.sigstore.json` bundles instead of `*.sig` files; use `cosign verify-blob --bundle` to verify them.
 
 ### Examples
 - **docker-compose.yml**: The example databases listen on `127.0.0.1` only, and ClickHouse access management is no longer enabled (#27).
