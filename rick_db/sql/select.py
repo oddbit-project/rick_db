@@ -187,7 +187,7 @@ class Select(SqlStatement):
             Sql.LATERAL, {subquery: alias}, None, None, None, None, cols, None, None
         )
 
-    def limit(self, limit: int, offset: int = None):
+    def limit(self, limit: int | None, offset: int | None = None):
         """
         LIMIT clause
         :param limit: LIMIT value; None or a negative value means no limit
