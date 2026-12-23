@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 import pytest
 from rick_db import fieldmapper, Repository, RepositoryError
+from rick_db.sql import DefaultSqlDialect, Literal, Select
 
 
 @fieldmapper(tablename="users", pk="id_user")
@@ -375,6 +376,38 @@ class BaseRepositoryTest:
         for r in users:
             assert repo.valid_pk(r.id) is True
         assert repo.valid_pk(-1) is False
+
+    def test_none_pk_does_not_poison_cache(self, conn, fixture_users):
+        repo = Repository(conn, User)
+        pk = repo.fetch_all()[0].id
+        for method in (repo.fetch_pk, repo.valid_pk, repo.delete_pk):
+            with pytest.raises(RepositoryError):
+                method(None)
+
+        assert repo.fetch_pk(pk).id == pk
+        assert repo.valid_pk(pk) is True
+        repo.delete_pk(pk)
+        assert repo.valid_pk(pk) is False
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            {"users": "id_user"},
+            Literal("id_user"),
+            Select(DefaultSqlDialect()).expr(Literal("1")),
+        ],
+    )
+    def test_pk_value_is_always_bound(self, conn, fixture_users, value):
+        repo = Repository(conn, User)
+        pk = repo.fetch_all()[0].id
+        # not a key: must not be rendered as SQL, where it would match every row
+        for method in (repo.fetch_pk, repo.valid_pk, repo.delete_pk):
+            with pytest.raises(Exception):
+                method(value)
+        assert repo.fetch_pk(pk).id == pk
+        assert repo.valid_pk(pk) is True
+        repo.delete_pk(pk)
+        assert repo.valid_pk(pk) is False
 
     def test_exists(self, conn):
         repo = Repository(conn, User)

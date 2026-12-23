@@ -44,19 +44,21 @@ class ClickHouseRepository(Repository):
         if self.pk is None:
             raise RepositoryError("delete_pk(): record has no primary key")
 
+        if pk_value is None:
+            raise RepositoryError("delete_pk(): missing primary key value")
+
         sql = self.query_cache.get("delete_pk")
         if sql is None:
-            sql, values = (
+            # cached for any key: the SQL must not depend on pk_value
+            sql, _ = (
                 ClickHouseDelete(self.dialect)
                 .from_(self._record)
-                .where(self.pk, "=", pk_value)
+                .where(self.pk, "=", 0)
                 .assemble()
             )
             self.query_cache.set("delete_pk", sql)
-        else:
-            values = [pk_value]
         with self.cursor() as c:
-            c.exec(sql, values)
+            c.exec(sql, [pk_value])
 
     def delete_where(self, where_clauses: list):
         """
