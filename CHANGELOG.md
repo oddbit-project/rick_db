@@ -23,6 +23,7 @@
 - **repository.py, sql/select.py**: `Repository.list()` and `DbGrid.run()` now apply `offset` when there is no `limit`; it was silently ignored. A negative or non-numeric `offset` without a limit therefore raises an error now. `Select.limit(None, offset)` is now valid (#34).
 - **sql/select.py**: An unlimited query (`Select.limit(-1)`) now renders valid SQL on SQLite, MySQL and ClickHouse, which reject `LIMIT ALL`. A custom dialect can set `limit_all`.
 - **sql/select.py**: `Select.order()` with a dict of several fields no longer generates invalid SQL.
+- **cli/manage.py**: The `rickdb` command starts without `psycopg2` installed. Since 2.3.0 it failed on installations without a PostgreSQL extra.
 - **docs**: `where_or()` was described as joining the conditions inside the group with `OR`. It joins the group to the preceding condition; use `orwhere()` inside the group. Queries written from the old example return different rows than intended.
 - **docs**: `Update.table(record)` was described as adding a WHERE clause on the primary key. It does not, and without `where()` it updates every row; `Repository.update()` is not affected.
 

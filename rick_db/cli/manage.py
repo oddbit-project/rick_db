@@ -3,7 +3,6 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from rick_db.backend.pg import PgMigrationManager, PgManager
 from rick_db.backend.sqlite import Sqlite3Manager, Sqlite3MigrationManager
 from rick_db.cli.command import BaseCommand
 from rick_db.cli.config import ConfigFile
@@ -125,7 +124,7 @@ class CliManager:
         :return: MigrationManager instance
         """
         # imports are local to avoid direct dependency from drivers
-        from rick_db.backend.pg import PgConnection
+        from rick_db.backend.pg import PgConnection, PgManager, PgMigrationManager
 
         try:
             conn = PgConnection(**cfg)
