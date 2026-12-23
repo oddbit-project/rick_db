@@ -109,7 +109,7 @@ class TestClickHouseSqlDialect:
     def test_json_contains_path(self):
         d = ClickHouseSqlDialect()
         result = d.json_contains_path("data", "name")
-        assert result == "JSON_EXISTS(\"data\", 'name')"
+        assert result == "JSON_EXISTS(\"data\", '$.name')"
 
 
 # ==========================================

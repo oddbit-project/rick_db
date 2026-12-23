@@ -190,13 +190,14 @@ class Select(SqlStatement):
     def limit(self, limit: int, offset: int = None):
         """
         LIMIT clause
-        :param limit: LIMIT value
+        :param limit: LIMIT value; None or a negative value means no limit
         :param offset: OFFSET value; must be an integer >= 0
         :return: self
 
         Example:
             .limit(10)         # LIMIT 10
             .limit(10, 5)      # LIMIT 10 OFFSET 5
+            .limit(None, 5)    # LIMIT ALL OFFSET 5
         """
         # both values are rendered into the SQL text, so only integers are stored
         if limit is not None:
@@ -1311,8 +1312,8 @@ class Select(SqlStatement):
             return ""
 
         parts = [Sql.SQL_LIMIT]
-        if int(limit) < 0:
-            parts.append(Sql.SQL_ALL)
+        if limit is None or limit < 0:
+            parts.append(self._dialect.limit_all)
         else:
             parts.append(str(limit))
 

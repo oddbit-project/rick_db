@@ -1,5 +1,6 @@
 import pytest
 
+from rick_db.sql import Literal, Select
 from rick_db import fieldmapper, RepositoryError
 from rick_db.backend.clickhouse import (
     ClickHouseConnection,
@@ -41,11 +42,7 @@ fixture_data = [
 
 @pytest.fixture
 def conn(ch_settings):
-    try:
-        conn = ClickHouseConnection(**ch_settings)
-    except Exception:
-        pytest.skip("ClickHouse server not available")
-        return
+    conn = ClickHouseConnection(**ch_settings)
 
     # setup
     with conn.cursor() as c:
@@ -279,6 +276,20 @@ class TestClickHouseRepository:
         total, rows = repo.list(qry, 2, 2)
         assert total == len(fixture_data)
         assert len(rows) == 2
+
+    def test_list_offset_without_limit(self, conn):
+        repo = ClickHouseRepository(conn, User)
+        total, rows = repo.list(repo.select().order(User.id), offset=3)
+        assert total == len(fixture_data)
+        assert [r.id for r in rows] == [4, 5]
+        assert len(repo.fetch(repo.select().limit(-1))) == len(fixture_data)
+
+    def test_offset_without_limit_on_generated_source(self, conn):
+        # an overflowing limit + offset returns no rows here
+        qry = Select(conn.dialect()).from_(Literal("SELECT number FROM numbers(6)"))
+        qry.limit(None, 3)
+        with conn.cursor() as c:
+            assert len(c.fetchall(*qry.assemble())) == 3
 
     def test_select_builder(self, conn):
         repo = ClickHouseRepository(conn, User)

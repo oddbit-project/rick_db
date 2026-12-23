@@ -1,6 +1,15 @@
 import pytest
 
-from rick_db.sql import PgSqlDialect, Select, Literal, SqlError
+from rick_db.sql import (
+    ClickHouseSqlDialect,
+    DefaultSqlDialect,
+    Literal,
+    MySqlSqlDialect,
+    PgSqlDialect,
+    Select,
+    SqlError,
+)
+from rick_db.sql.dialect import Sqlite3SqlDialect
 from .common import TABLE_NAME
 
 
@@ -54,6 +63,24 @@ class TestOrderLimit:
     def test_limit_rejects_non_integer_offset(self, offset):
         with pytest.raises(ValueError):
             Select(PgSqlDialect()).from_(TABLE_NAME, "*").limit(10, offset).assemble()
+
+    @pytest.mark.parametrize(
+        "dialect, limit_all",
+        [
+            (DefaultSqlDialect(), "ALL"),
+            (PgSqlDialect(), "ALL"),
+            (Sqlite3SqlDialect(), "-1"),
+            (MySqlSqlDialect(), "18446744073709551615"),
+            (ClickHouseSqlDialect(), "9223372036854775807"),
+        ],
+    )
+    def test_unlimited_uses_dialect_syntax(self, dialect, limit_all):
+        def sql(*args):
+            return Select(dialect).from_(TABLE_NAME, "*").limit(*args).assemble()[0]
+
+        assert sql(None, 5).endswith(" LIMIT %s OFFSET 5" % limit_all)
+        assert sql(-1).endswith(" LIMIT %s" % limit_all)
+        assert sql(3, 5).endswith(" LIMIT 3 OFFSET 5")
 
     def test_limit_rejects_negative_offset(self):
         with pytest.raises(SqlError):

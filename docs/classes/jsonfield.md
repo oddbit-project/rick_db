@@ -120,8 +120,11 @@ print(expr)
 ### JsonField.**\_\_getitem\_\_(key)**
 
 Bracket notation for JSON path access. Returns a new `JsonField` representing the nested path. Calls can be chained, and
-the result supports every other `JsonField` method. When a MySQL dialect is set, keys must be JSON paths
-(`jf['$.a']['$.b']`).
+the result supports every other `JsonField` method.
+
+A string is an object key and an integer is an array index: `jf['items'][0]['name']`. The prefixed form `jf['$.name']` is
+also accepted. On MySQL and without a dialect, a string containing `.`, `[`, `*` or `"` is read as a path: `jf['a.b']` is
+the key `b` inside `a`, and `jf['$."a.b"']` is the key `a.b`. Integer indexes start at 0, except on ClickHouse, where they start at 1.
 
 ```python
 from rick_db.sql import JsonField

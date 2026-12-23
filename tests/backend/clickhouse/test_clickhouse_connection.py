@@ -6,11 +6,7 @@ from rick_db.sql import ClickHouseSqlDialect
 
 @pytest.fixture
 def conn(ch_settings):
-    try:
-        c = ClickHouseConnection(**ch_settings)
-    except Exception:
-        pytest.skip("ClickHouse server not available")
-        return
+    c = ClickHouseConnection(**ch_settings)
 
     yield c
     c.close()

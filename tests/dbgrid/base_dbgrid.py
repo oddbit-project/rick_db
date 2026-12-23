@@ -109,6 +109,28 @@ class BaseDbGridTest:
         with pytest.raises(ValueError):
             repo.list(repo.select(), limit=10, offset=offset)
 
+    def test_grid_offset_without_limit(self, conn):
+        repo = Repository(conn, GridRecord)
+        total, rows = DbGrid(repo, [GridRecord.label]).run(offset=95)
+        assert total == 99
+        assert [r.label for r in rows] == [self.label % i for i in range(96, 100)]
+
+        total, rows = repo.list(repo.select().order(GridRecord.id), offset=95)
+        assert total == 99
+        assert len(rows) == 4
+
+        total, rows = repo.list(repo.select(), offset=0)
+        assert (total, len(rows)) == (99, 99)
+
+        # a limit set on the query itself is kept
+        qry = repo.select().order(GridRecord.id).limit(5)
+        total, rows = repo.list(qry, offset=3)
+        assert [r.label for r in rows] == [self.label % i for i in range(1, 6)]
+
+    def test_unlimited_select(self, conn):
+        repo = Repository(conn, GridRecord)
+        assert len(repo.fetch(repo.select().limit(-1, 90))) == 9
+
     def test_grid_sort(self, conn):
         repo = Repository(conn, GridRecord)
         grid = DbGrid(repo, [GridRecord.label])

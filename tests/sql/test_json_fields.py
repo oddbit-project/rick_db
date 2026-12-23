@@ -441,10 +441,22 @@ QUOTED_PATHS = [
 
 class TestJsonPathEscaping:
     @pytest.mark.parametrize("path, literal", QUOTED_PATHS)
-    @pytest.mark.parametrize("dialect", [MySqlSqlDialect(), ClickHouseSqlDialect()])
-    def test_contains_path_leading_quote_is_escaped(self, dialect, path, literal):
-        result = dialect.json_contains_path("data", path)
+    def test_contains_path_leading_quote_is_escaped(self, path, literal):
+        result = MySqlSqlDialect().json_contains_path("data", path)
         assert result.endswith(", " + literal + ")")
+
+    @pytest.mark.parametrize(
+        "path, literal",
+        [
+            ("'$.a') OR 1=1 -- ", "'$.''$.a'') OR 1=1 -- '"),
+            ("'$.a') OR ('1'='1'", "'$.a'') OR (''1''=''1'"),
+            ("\"$.a\") OR 1=1 -- ", "'$.\"$.a\") OR 1=1 -- '"),
+            ("'", "'$.\"''\"'"),
+        ],
+    )
+    def test_clickhouse_contains_path_is_escaped(self, path, literal):
+        result = ClickHouseSqlDialect().json_contains_path("data", path)
+        assert result == f'JSON_EXISTS("data", {literal})'
 
     @pytest.mark.parametrize("path, literal", QUOTED_PATHS)
     def test_extract_leading_quote_is_escaped(self, path, literal):
@@ -514,7 +526,7 @@ class TestJsonPathEscaping:
         assert str(jf.extract(path)) == f"JSON_EXTRACT(data, {literal})"
         assert str(jf.extract_text(path)) == f"JSON_EXTRACT(data, {literal})"
         assert str(jf.has_path(path)) == f"JSON_CONTAINS_PATH(data, 'one', {literal})"
-        assert str(jf["a\\'"]) == "JSON_EXTRACT(data, '$.a\\\\''')"
+        assert str(jf["a\\'"]) == "JSON_EXTRACT(data, '$.\"a\\\\\\\\''\"')"
 
     def test_backslash_is_literal_on_sqlite(self):
         jf = JsonField("data", Sqlite3SqlDialect())
@@ -568,12 +580,22 @@ class TestNestedJsonField:
         jf = JsonField("data", MySqlSqlDialect())["$.a') OR 1=1 -- "]["$.b"]
         assert "'$.a'') OR 1=1 -- '" in str(jf)
 
-    @pytest.mark.parametrize("dialect", [MySqlSqlDialect(), ClickHouseSqlDialect()])
+    @pytest.mark.parametrize(
+        "dialect, literal",
+        [
+            # quoted in the path as well, so the backslash is escaped twice
+            (MySqlSqlDialect(), "'$.\"a\\\\\\\\'') OR 1=1 -- \"'"),
+            (ClickHouseSqlDialect(), "'a\\\\'') OR 1=1 -- '"),
+        ],
+    )
     @pytest.mark.parametrize("cls", [JsonField, PgJsonField])
-    def test_injected_backslash_key_stays_quoted_when_nested(self, cls, dialect):
+    def test_injected_backslash_key_stays_quoted_when_nested(
+        self, cls, dialect, literal
+    ):
         jf = cls("data", dialect)["a\\') OR 1=1 -- "]
-        for expr in (jf.extract("$.b"), jf["$.b"], jf.field_name):
-            assert "'a\\\\'') OR 1=1 -- '" in str(expr)
+        for expr in (jf.extract("$.b"), jf["$.b"]):
+            assert literal in str(expr)
+        assert "\\\\'') OR 1=1 -- " in jf.field_name
 
     def test_pg_field_without_dialect_escapes_backslash(self):
         jf = PgJsonField("data")["a\\') OR 1=1 -- "]
@@ -607,3 +629,62 @@ class TestNestedJsonField:
         jf = PgJsonField("data", PgSqlDialect())
         assert str(jf["2024"]) == "(\"data\"->'2024')::jsonb"
         assert str(jf[0]) == '("data"->0)::jsonb'
+
+    @pytest.mark.parametrize("cls", [JsonField, PgJsonField])
+    def test_mysql_keys_become_paths(self, cls):
+        jf = cls("data", MySqlSqlDialect())
+        for key, path in [
+            ("a", "$.a"),
+            ("$.a", "$.a"),
+            ("'$.a'", "$.a"),
+            (0, "$[0]"),
+            ("$[1]", "$[1]"),
+            ("$", "$"),
+            ("$**.a", "$**.a"),
+            ("a.b", "$.a.b"),
+            ('"a.b"', '$."a.b"'),
+            ("0", '$."0"'),
+            ("first-name", '$."first-name"'),
+            ("$ref", '$."$ref"'),
+        ]:
+            assert (
+                str(jf[key].extract("$.b"))
+                .replace("((", "(")
+                .replace("))", ")")
+                .startswith(f"JSON_EXTRACT(JSON_EXTRACT(`data`, '{path}')")
+            )
+
+    def test_without_dialect_keys_become_paths(self):
+        jf = JsonField("data")
+        assert str(jf["$.a"]) == "JSON_EXTRACT(data, '$.a')"
+        assert str(jf[0]) == "JSON_EXTRACT(data, '$[0]')"
+
+    def test_pg_json_field_numeric_string_is_a_key(self):
+        jf = JsonField("data", PgSqlDialect())
+        assert str(jf["0"]) == "\"data\"->>'0'"
+        assert str(jf[0]) == '"data"->>0'
+        assert str(jf["0"]["a"]) == "\"data\"->'0'->>'a'"
+
+    @pytest.mark.parametrize(
+        "path, key",
+        [
+            ("'$.a'", "a"),
+            ('$."a b"', "a b"),
+            ("'it''s'", "it''s"),
+            ("dogs'", "dogs''"),
+            ("'a", "''a"),
+            ("'\"a\"'", '"a"'),
+        ],
+    )
+    def test_only_enclosing_quotes_are_stripped(self, path, key):
+        pg = PgSqlDialect()
+        assert pg.json_extract("data", path) == f"\"data\"->>'{key}'"
+        assert pg.json_contains_path("data", path) == f"\"data\" ? '{key}'"
+        ch = ClickHouseSqlDialect()
+        assert ch.json_extract("data", path) == f"JSONExtractString(\"data\", '{key}')"
+
+    def test_json_column_is_cast_for_jsonb_operators(self):
+        jf = PgJsonField("data", PgSqlDialect(), is_jsonb=False)
+        assert str(jf.has_path("a")) == "\"data\"::jsonb ? 'a'"
+        assert str(jf.contains("x")) == '"data"::jsonb @> %s::jsonb'
+        assert str(jf["a"].has_path("b")) == "(\"data\"->'a')::jsonb ? 'b'"

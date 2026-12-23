@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from rick_db.sql import SqlError, Literal
+from rick_db.sql.common import Literal, Sql, SqlError, key_to_path
 
 
 class SqlDialect:
@@ -19,6 +19,9 @@ class SqlDialect:
 
         # True if backslash is never an escape character in string literals
         self.literal_backslash = False
+
+        # LIMIT value that means no limit
+        self.limit_all = Sql.SQL_ALL
 
         # internal properties
         self._quote_table = '"{table}"'
@@ -74,9 +77,41 @@ class SqlDialect:
         """
         if not isinstance(path, str):
             return path
+        return self._quote_str(self._unwrap(path, quotes))
+
+    @staticmethod
+    def _unwrap(path, quotes="'\""):
+        """
+        Remove the quotes enclosing a string, if any
+
+        :param path: string
+        :param quotes: characters accepted as enclosing quotes
+        :return: string without enclosing quotes
+        """
         if len(path) > 1 and path[0] in quotes and path[-1] == path[0]:
-            path = path[1:-1].replace(path[0] * 2, path[0])
-        return self._quote_str(path)
+            return path[1:-1].replace(path[0] * 2, path[0])
+        return path
+
+    def _strip_path(self, path):
+        """
+        Reduce a path to a key: strips the jsonpath prefix and enclosing quotes
+
+        :param path: key name or jsonpath expression
+        :return: key name
+        """
+        path = self._unwrap(path)
+        if path.startswith("$."):
+            path = self._unwrap(path[2:])
+        return path
+
+    def _json_key(self, key):
+        """
+        Convert a JsonField[key] key to a path for the json_* methods
+
+        :param key: object key, array index, path, or Literal
+        :return: path
+        """
+        return key if isinstance(key, (int, Literal)) else str(key)
 
     def table(self, table_name, alias=None, schema=None):
         """
@@ -398,17 +433,18 @@ class PgSqlDialect(SqlDialect):
             return self._quote_str(self._strip_path(path))
         return str(path)
 
-    @staticmethod
-    def _strip_path(path):
+    def _json_key(self, key):
         """
-        Reduce a path to a key: strips the jsonpath prefix and enclosing quotes
+        Convert a JsonField[key] key to a path for the json_* methods. A string is
+        always an object key; only integers are array indexes.
 
-        :param path: key name or jsonpath expression
-        :return: key name
+        :param key: object key, array index, path, or Literal
+        :return: path
         """
-        if path.startswith("$."):
-            path = path[2:]
-        return path.strip("'\"")
+        key = super()._json_key(key)
+        if isinstance(key, str) and key.isdigit():
+            return Literal(self._quote_str(key))
+        return key
 
     def json_contains_path(self, field, path, alias=None):
         """
@@ -425,7 +461,7 @@ class PgSqlDialect(SqlDialect):
         """
         if not isinstance(path, Literal):
             # the operator only takes text, so numeric keys are quoted as well
-            path = self._strip_path(str(path))
+            path = Literal(self._quote_str(self._strip_path(str(path))))
         return super().json_contains_path(field, path, alias)
 
     def json_extract(self, field, path, alias=None):
@@ -537,9 +573,21 @@ class MySqlSqlDialect(SqlDialect):
         self.insert_returning = False
         self.ilike = False
         self.json_support = True
+        self.limit_all = "18446744073709551615"  # MySQL has no LIMIT ALL
 
         # Override only _json_extract_text for unquoted text extraction
         self._json_extract_text = "JSON_UNQUOTE(JSON_EXTRACT({field}, {path}))"
+
+    def _json_key(self, key):
+        """
+        Convert a JsonField[key] key to a JSON path
+
+        :param key: object key, array index, path, or Literal
+        :return: path
+        """
+        if isinstance(key, Literal):
+            return key
+        return key_to_path(self._unwrap(key, "'") if isinstance(key, str) else key)
 
     @lru_cache(maxsize=256)
     def _qi(self, identifier):
@@ -578,6 +626,9 @@ class ClickHouseSqlDialect(SqlDialect):
         self.insert_returning = False  # ClickHouse has no RETURNING
         self.ilike = True  # ClickHouse supports ILIKE
         self.json_support = True  # ClickHouse has JSON functions
+        # ClickHouse has no LIMIT ALL; the UInt64 maximum overflows when an offset is
+        # added to it, and then some sources return no rows
+        self.limit_all = "9223372036854775807"
 
         self._cast = "CAST({field} AS {cast})"
 
@@ -621,11 +672,21 @@ class ClickHouseSqlDialect(SqlDialect):
         :return: formatted path expression
         """
         if isinstance(path, str):
-            if path.startswith("$."):
-                path = path[2:]
-            path = path.strip("'\"")
-            return self._quote_str(path)
+            return self._quote_str(self._strip_path(path))
         return str(path)
+
+    def json_contains_path(self, field, path, alias=None):
+        """
+        Check if a JSON path exists using JSON_EXISTS
+
+        :param field: JSON field name, table-qualified string, or Literal expression
+        :param path: key name or jsonpath expression
+        :param alias: optional alias for the result
+        :return: SQL expression string
+        """
+        if isinstance(path, str):
+            path = key_to_path(self._unwrap(path, "'"))
+        return super().json_contains_path(field, path, alias)
 
     def json_extract(self, field, path, alias=None):
         """
@@ -695,3 +756,4 @@ class Sqlite3SqlDialect(SqlDialect):
         self.insert_returning = True  # since 3.35.0
         self.ilike = False
         self.literal_backslash = True
+        self.limit_all = "-1"

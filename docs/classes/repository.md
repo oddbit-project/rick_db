@@ -354,6 +354,7 @@ total_johns = repo.count_where([('name', 'like', 'John %'), ])
 
 Performs a query *qry*, with an optional *offset* and *limit*, and returns a tuple with the total row count for the query
 (without offset and limit applied), and a list of rows returned from the execution of the query with offset and limit.
+*offset* can be used without *limit*, unless `limit()` was already called on *qry*; in that case it is ignored.
 
 If a Record class *cls* is specified, it will be used instead of the predefined *record_type*.
 

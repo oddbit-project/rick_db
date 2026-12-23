@@ -35,3 +35,10 @@ class TestClickHouseJson:
     def test_nested_has_path(self, conn):
         jf = JsonField("data", ClickHouseSqlDialect())
         assert ids(conn, jf["a"].has_path("$.z")) == [2]
+
+    def test_has_path_accepts_a_plain_key(self, conn):
+        jf = JsonField("data", ClickHouseSqlDialect())
+        for path in ("n", "$.n", "'n'", "'$.n'"):
+            assert ids(conn, jf.has_path(path)) == [1]
+        assert ids(conn, jf["a"].has_path("z")) == [2]
+        assert ids(conn, jf.has_path("first-name")) == []

@@ -188,7 +188,7 @@ class DbGrid:
         :param search_text: optional search string
         :param match_fields: optional field filter
         :param limit: optional limit
-        :param offset: optional offset (ignored if no limit)
+        :param offset: optional offset
         :param sort_fields: optional sort fields in the format {field_name: order}
         :param search_fields: optional search fields
         :return: tuple(total_row_count, filtered_rows)
