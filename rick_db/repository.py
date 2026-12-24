@@ -227,17 +227,17 @@ class Repository(GenericRepository):
                 )
             )
 
+        if pk_value is None:
+            raise RepositoryError("fetch_pk(): missing primary key value")
+
         qry = self.query_cache.get("find_pk")
         if qry is None:
-            qry, values = (
-                self.select().where(self.pk, "=", pk_value).limit(1).assemble()
-            )
+            # cached for any key: the SQL must not depend on pk_value
+            qry, _ = self.select().where(self.pk, "=", 0).limit(1).assemble()
             self.query_cache.set("find_pk", qry)
-        else:
-            values = [pk_value]
 
         with self.cursor() as c:
-            return c.fetchone(qry, values, self._record)
+            return c.fetchone(qry, [pk_value], self._record)
 
     def fetch_one(self, qry: Select, cls=None) -> Optional[object]:
         """
@@ -440,19 +440,21 @@ class Repository(GenericRepository):
         if self.pk is None:
             raise RepositoryError("delete_pk(): record has no primary key")
 
+        if pk_value is None:
+            raise RepositoryError("delete_pk(): missing primary key value")
+
         sql = self.query_cache.get("delete_pk")
         if sql is None:
-            sql, values = (
+            # cached for any key: the SQL must not depend on pk_value
+            sql, _ = (
                 Delete(self.dialect)
                 .from_(self._record)
-                .where(self.pk, "=", pk_value)
+                .where(self.pk, "=", 0)
                 .assemble()
             )
             self.query_cache.set("delete_pk", sql)
-        else:
-            values = [pk_value]
         with self.cursor() as c:
-            c.exec(sql, values)
+            c.exec(sql, [pk_value])
 
     def delete_where(self, where_clauses: list):
         """
@@ -500,16 +502,17 @@ class Repository(GenericRepository):
         if self.pk is None:
             raise RepositoryError("valid_pk(): missing primary key")
 
+        if pk_value is None:
+            raise RepositoryError("valid_pk(): missing primary key value")
+
         sql = self.query_cache.get("valid_pk")
-        values = [pk_value]
         if sql is None:
-            sql, values = (
-                self.select(self.pk).where(self.pk, "=", pk_value).limit(1).assemble()
-            )
+            # cached for any key: the SQL must not depend on pk_value
+            sql, _ = self.select(self.pk).where(self.pk, "=", 0).limit(1).assemble()
             self.query_cache.set("valid_pk", sql)
 
         with self.cursor() as c:
-            result = c.fetchone(sql, values, cls=self._record)
+            result = c.fetchone(sql, [pk_value], cls=self._record)
             return result is not None
 
     def exec(self, sql, values=None, cls=None, useCls=True):
@@ -695,6 +698,8 @@ class Repository(GenericRepository):
         )
         if limit:
             qry.limit(limit, offset)
+        elif offset and not qry.has_limit():
+            qry.limit(None, offset)
 
         with self.cursor() as c:
             # count total rows
@@ -706,3 +711,21 @@ class Repository(GenericRepository):
         # fetch rows
         rows = self.fetch(qry, cls=cls)
         return total, rows
+
+    def seek(self, qry: Select, limit: int, cls=None) -> tuple[list, bool]:
+        """Fetch one keyset page without issuing a ``COUNT(*)`` query.
+
+        One additional row is fetched to determine whether another page exists.
+        The supplied query must already contain the keyset predicate and order.
+        """
+        if not isinstance(qry, Select):
+            raise RepositoryError("seek(): qry must be a Select")
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+            raise RepositoryError("seek(): limit must be a positive integer")
+
+        qry = copy.deepcopy(qry)
+        if qry.has_limit():
+            raise RepositoryError("seek(): qry must not already have a LIMIT or OFFSET")
+        rows = self.fetch(qry.limit(limit + 1), cls=cls)
+        has_more = len(rows) > limit
+        return rows[:limit], has_more

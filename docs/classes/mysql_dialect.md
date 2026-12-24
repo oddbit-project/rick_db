@@ -20,6 +20,7 @@ dialect = MySqlSqlDialect()
 | `insert_returning` | `False` | `INSERT...RETURNING` not supported |
 | `ilike` | `False` | `ILIKE` not supported (use `LIKE` with `COLLATE`) |
 | `json_support` | `True` | JSON operations supported |
+| `limit_all` | `18446744073709551615` | `LIMIT` value that means no limit |
 
 ### Identifier quoting
 

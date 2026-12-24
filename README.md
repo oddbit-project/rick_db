@@ -1,6 +1,6 @@
 # rick_db - Simple SQL database layer
 
-[![Tests](https://github.com/oddbit-project/rick_db/workflows/Tests/badge.svg)](https://github.com/oddbit-project/rick_db/actions)
+[![CI](https://github.com/oddbit-project/rick_db/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/oddbit-project/rick_db/actions/workflows/ci.yml)
 [![pypi](https://img.shields.io/pypi/v/rick_db.svg)](https://pypi.org/project/rick_db/)
 [![license](https://img.shields.io/pypi/l/rick-db.svg)](https://github.com/oddbit-project/rick_db/blob/master/LICENSE)
 
@@ -14,6 +14,7 @@ and a Repository pattern implementation. It is **not** an ORM, and it's not mean
 - SQL query builder dialect for MySQL;
 - Pluggable SQL query profiler; 
 - Simple migration manager for SQL files;
+- Forward-only Keyset pagination using SQL row-value comparison, with custom base queries;
 
 > Note: SQLite may have different behaviour based on Python versions; notably, DDL statements in a transaction 
 > may not be affected by rollback on Python <3.12. Also, there are limitations on text search when using the Grid helper
@@ -35,13 +36,14 @@ $ pip3 install rick-db
 To use the PostgreSQL backend, install with one of the optional extras to pull in a
 `psycopg2` driver:
 ```
-$ pip3 install rick-db[pgsql]         # builds psycopg2 from source
-$ pip3 install rick-db[pgsql-binary]  # prebuilt psycopg2-binary wheel
+$ pip3 install "rick-db[pgsql]"         # builds psycopg2 from source
+$ pip3 install "rick-db[pgsql-binary]"  # prebuilt psycopg2-binary wheel
 ```
 
 ## Documentation
 
-Project documentation can be found on the [Documentation](https://oddbit-project.github.io/rick_db/) website.
+Project documentation can be found on the [Documentation](https://oddbit-project.github.io/rick_db/) website, including
+the [Keyset pagination guide](docs/keyset.md).
 
 ## TL;DR; example
 

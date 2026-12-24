@@ -143,7 +143,8 @@ print(expr)
 
 ### PgJsonField.**has_path(path)**
 
-*Inherited from [JsonField](jsonfield.md).* Check if a key exists using the `??` operator.
+*Inherited from [JsonField](jsonfield.md).* Check if a top-level key exists using the `?` operator. As
+PostgreSQL only provides it for `jsonb`, the field is cast if it is marked as `json`. The same applies to `contains()`.
 
 ```python
 from rick_db.sql import PgJsonField
@@ -153,7 +154,7 @@ pg = PgSqlDialect()
 jf = PgJsonField('data', pg)
 
 expr = jf.has_path('name')
-# output: "data" ?? 'name'
+# output: "data" ? 'name'
 print(expr)
 ```
 
@@ -170,12 +171,12 @@ jf = PgJsonField('data', pg)
 
 # Single level
 nested = jf['address']
-# output: data->'address'::jsonb
+# output: ("data"->'address')::jsonb
 print(nested)
 
 # Nested access
 nested = jf['address']['city']
-# output: data->'address'->'city'::jsonb
+# output: (("data"->'address')->'city')::jsonb
 print(nested)
 ```
 

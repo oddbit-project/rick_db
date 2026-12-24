@@ -34,21 +34,7 @@ drop_table = "DROP TABLE IF EXISTS pool_test"
 
 @pytest.fixture
 def ch_pool(ch_settings):
-    try:
-        pool = ClickHouseConnectionPool(**ch_settings, ping=True, minconn=2, maxconn=10)
-    except Exception:
-        pytest.skip("ClickHouse server not available")
-        return
-
-    # verify connectivity
-    try:
-        with pool.connection() as conn:
-            with conn.cursor() as c:
-                c.exec("SELECT 1")
-    except Exception:
-        pool.close()
-        pytest.skip("ClickHouse server not available")
-        return
+    pool = ClickHouseConnectionPool(**ch_settings, ping=True, minconn=2, maxconn=10)
 
     # setup table
     with pool.connection() as conn:

@@ -180,6 +180,24 @@ class TestClickHouseManager:
         mgr.drop_table("animal")
         assert mgr.table_exists("animal") is False
 
+    def test_drop_table_backslash_name(self, ch_backend):
+        mgr = ClickHouseManager(ch_backend)
+        name = 'x\\", animal -- '
+        with mgr.conn() as conn:
+            with conn.cursor() as c:
+                c.exec(create_table)
+                c.exec(
+                    "CREATE TABLE {} (id Int32) ENGINE = Memory".format(
+                        mgr.dialect.table(name)
+                    )
+                )
+        assert name in mgr.tables()
+        mgr.drop_table(name)
+        assert name not in mgr.tables()
+        # the injected second target must survive
+        assert mgr.table_exists("animal") is True
+        mgr.drop_table("animal")
+
     def test_drop_view(self, ch_backend):
         mgr = ClickHouseManager(ch_backend)
         with mgr.conn() as conn:
@@ -194,20 +212,7 @@ class TestClickHouseManager:
 class TestClickHouseManagerWithPool:
     @pytest.fixture
     def ch_pool(self, ch_settings):
-        try:
-            pool = ClickHouseConnectionPool(**ch_settings, ping=False, minconn=1, maxconn=5)
-        except Exception:
-            pytest.skip("ClickHouse server not available")
-            return
-
-        try:
-            with pool.connection() as conn:
-                with conn.cursor() as c:
-                    c.exec("SELECT 1")
-        except Exception:
-            pool.close()
-            pytest.skip("ClickHouse server not available")
-            return
+        pool = ClickHouseConnectionPool(**ch_settings, ping=False, minconn=1, maxconn=5)
 
         yield pool
 

@@ -187,17 +187,25 @@ class Select(SqlStatement):
             Sql.LATERAL, {subquery: alias}, None, None, None, None, cols, None, None
         )
 
-    def limit(self, limit: int, offset: int = None):
+    def limit(self, limit: int | None, offset: int | None = None):
         """
         LIMIT clause
-        :param limit: LIMIT value
-        :param offset: OFFSET value
+        :param limit: LIMIT value; None or a negative value means no limit
+        :param offset: OFFSET value; must be an integer >= 0
         :return: self
 
         Example:
             .limit(10)         # LIMIT 10
             .limit(10, 5)      # LIMIT 10 OFFSET 5
+            .limit(None, 5)    # LIMIT ALL OFFSET 5
         """
+        # both values are rendered into the SQL text, so only integers are stored
+        if limit is not None:
+            limit = int(limit)
+        if offset is not None:
+            offset = int(offset)
+            if offset < 0:
+                raise SqlError("limit(): offset must be >=0")
         self._limit_offset = [limit, offset]
         return self
 
@@ -258,6 +266,53 @@ class Select(SqlStatement):
                     raise SqlError("order(): Invalid order direction: %s" % v)
 
         self._parts_order.append([fields, order])
+        return self
+
+    def has_order(self) -> bool:
+        """Return whether this query already has an ``ORDER BY`` clause."""
+        return len(self._parts_order) > 0
+
+    def has_limit(self) -> bool:
+        """Return whether this query already has a ``LIMIT`` or ``OFFSET`` clause."""
+        return self._limit_offset is not None
+
+    def where_row(
+        self,
+        fields: collections.abc.Sequence[str],
+        operator: str,
+        values: collections.abc.Sequence[object],
+        table: str | None = None,
+        schema: str | None = None,
+    ) -> "Select":
+        """Add a parameterized row-value comparison predicate.
+
+        ``where_row(["created_at", "id"], ">", [last_created_at, last_id])``
+        renders ``("created_at", "id") > (?, ?)``. This is intended for
+        lexicographic keyset pagination and deliberately does not expand into
+        an OR-of-AND predicate.
+        """
+        if not isinstance(fields, (list, tuple)) or len(fields) == 0:
+            raise SqlError("where_row(): fields must be a non-empty sequence")
+        if not isinstance(values, (list, tuple)) or len(fields) != len(values):
+            raise SqlError("where_row(): fields and values must have the same length")
+        if operator not in ("<", ">"):
+            raise SqlError("where_row(): invalid comparison operator")
+        if table is not None and not isinstance(table, str):
+            raise SqlError("where_row(): table must be a string or None")
+        if schema is not None and not isinstance(schema, str):
+            raise SqlError("where_row(): schema must be a string or None")
+        if any(not isinstance(field, str) or not field for field in fields):
+            raise SqlError("where_row(): fields must contain non-empty strings")
+
+        rendered_fields = [
+            self._dialect.field(field, None, table, schema) for field in fields
+        ]
+        placeholders = ", ".join([self._dialect.placeholder] * len(values))
+        expression = "({}) {} ({})".format(
+            ", ".join(rendered_fields), operator, placeholders
+        )
+        self._parts_where.append([expression, Sql.SQL_AND])
+        self._query_values[Sql.WHERE].extend(values)
         return self
 
     def where_and(self):
@@ -1257,8 +1312,8 @@ class Select(SqlStatement):
             return ""
 
         parts = [Sql.SQL_LIMIT]
-        if int(limit) < 0:
-            parts.append(Sql.SQL_ALL)
+        if limit is None or limit < 0:
+            parts.append(self._dialect.limit_all)
         else:
             parts.append(str(limit))
 
@@ -1304,9 +1359,9 @@ class Select(SqlStatement):
         parts = []
         for row in self._parts_order:
             expr, order = row
-            stmt = []
             if isinstance(expr, collections.abc.Mapping):
                 for field, _order in expr.items():
+                    stmt = []
                     stmt.append(self._dialect.field(field))
                     if _order is None:
                         stmt.append(order)

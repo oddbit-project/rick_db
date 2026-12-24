@@ -100,7 +100,8 @@ print(expr)
 
 ### JsonField.**has_path(path)**
 
-Check if a path exists in the JSON field. Returns a `Literal` SQL expression.
+Check if a path exists in the JSON field. Returns a `Literal` SQL expression. On PostgreSQL this checks a single top-level
+key of a `jsonb` value; for nested keys, use bracket notation first (`jf['a'].has_path('b')`).
 
 - *path* - path to check for existence
 
@@ -112,15 +113,18 @@ pg = PgSqlDialect()
 jf = JsonField('data', pg)
 
 expr = jf.has_path('name')
-# output: "data" ?? 'name'
+# output: "data" ? 'name'
 print(expr)
 ```
 
 ### JsonField.**\_\_getitem\_\_(key)**
 
-Bracket notation for JSON path access. Returns a new `JsonField` representing the nested path.
+Bracket notation for JSON path access. Returns a new `JsonField` representing the nested path. Calls can be chained, and
+the result supports every other `JsonField` method.
 
-Uses the `->>` operator to build the path expression.
+A string is an object key and an integer is an array index: `jf['items'][0]['name']`. The prefixed form `jf['$.name']` is
+also accepted. On MySQL and without a dialect, a string containing `.`, `[`, `*` or `"` is read as a path: `jf['a.b']` is
+the key `b` inside `a`, and `jf['$."a.b"']` is the key `a.b`. Integer indexes start at 0, except on ClickHouse, where they start at 1.
 
 ```python
 from rick_db.sql import JsonField
@@ -128,7 +132,7 @@ from rick_db.sql import JsonField
 jf = JsonField('data')
 
 nested = jf['name']
-# output: data->>"name"
+# output: JSON_EXTRACT(data, '$.name')
 print(nested)
 ```
 

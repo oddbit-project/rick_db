@@ -1,6 +1,6 @@
 # Welcome to RickDb
 
-[![Tests](https://github.com/oddbit-project/rick_db/workflows/Tests/badge.svg)](https://github.com/oddbit-project/rick_db/actions)
+[![CI](https://github.com/oddbit-project/rick_db/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/oddbit-project/rick_db/actions/workflows/ci.yml)
 [![pypi](https://img.shields.io/pypi/v/rick_db.svg)](https://pypi.org/project/rick_db/)
 [![license](https://img.shields.io/pypi/l/rick-db.svg)](https://github.com/oddbit-project/rick_db/blob/master/LICENSE)
 
@@ -30,6 +30,9 @@ and a Repository pattern implementation.
 
 - **[DbGrid](grid.md)** — searchable, filterable, paginated data listings. Supports text search (`LIKE`/`ILIKE` with
   configurable patterns), exact-match filtering, multi-field sorting, and returns both total count and paginated results.
+
+- **[Keyset pagination](keyset.md)** — forward-only cursor pagination based on SQL row-value comparison. Supports custom
+  base queries through `qry=` or an overridable `default_query()`, without an offset scan or total-count query.
 
 - **[Connections](connection.md)** — high-level connectors for **PostgreSQL** (psycopg2, with thread-safe
   connection pooling), **SQLite3** (stdlib), and **ClickHouse** (clickhouse-connect, with thread-safe
@@ -75,7 +78,8 @@ RickDb does not implement any async functionality, and there are no plans to sup
 ### 1. Install
 
 ```shell
-pip install rick-db
+pip install rick-db                # SQLite only
+pip install "rick-db[pgsql-binary]"  # with PostgreSQL support
 ```
 
 ### 2. Define a Record

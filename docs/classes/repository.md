@@ -59,11 +59,21 @@ Returns the internal [Record](record.md) class used on repository creation.
 
 Return a [Select](select.md) query builder instance for the current table, with an optional column list, *cols*.
 
+### Repository.**seek(qry, limit, cls=None)**
+
+Fetch one cursor-pagination page without issuing a `COUNT(*)`. It fetches one
+additional record internally and returns `(rows, has_more)`, where *rows* has at
+most *limit* records. `Keyset.run()` uses this method to create its next cursor.
+
+*qry* must be a [Select](select.md) without a `LIMIT` or `OFFSET`; *limit* must
+be a positive integer. Invalid arguments raise `RepositoryError`.
+
 
 ### Repository.**fetch_pk(pk_value)**
 
 Attempt to read a record  from the database by primary key value. It will return a record of the defined record_type on 
-success, None if no record exists. Will raise **RepositoryError** if the record_type doesn't have a primary key definition.
+success, None if no record exists. Will raise **RepositoryError** if the record_type doesn't have a primary key definition,
+or if *pk_value* is None.
 
 Example:
 ```python
@@ -217,7 +227,8 @@ if id is not None:
 
 ### Repository.**delete_pk(pk_value)**
 
-Remove a record identified by primary key value.  If no primary key is defined, will raise **RepositoryError**. 
+Remove a record identified by primary key value.  If no primary key is defined, or *pk_value* is None, will raise
+**RepositoryError**.
 
 Example:
 ```python
@@ -258,7 +269,7 @@ idx_records = repo.map_result_id(records)
 ### Repository.**valid_pk(pk_value)**
 
 Returns True if a row exists with a primary key value matching *pk_value*, or False otherwise. If no primary key is
-defined, raises **RepositoryError**.
+defined, or *pk_value* is None, raises **RepositoryError**.
 
 Example:
 ```python
@@ -343,6 +354,7 @@ total_johns = repo.count_where([('name', 'like', 'John %'), ])
 
 Performs a query *qry*, with an optional *offset* and *limit*, and returns a tuple with the total row count for the query
 (without offset and limit applied), and a list of rows returned from the execution of the query with offset and limit.
+*offset* can be used without *limit*, unless `limit()` was already called on *qry*; in that case it is ignored.
 
 If a Record class *cls* is specified, it will be used instead of the predefined *record_type*.
 
@@ -390,4 +402,3 @@ with repo.transaction():
     repo.insert(Character(name='John Connor'))
     # auto-commits on success, auto-rolls back on exception
 ```
-

@@ -1,5 +1,17 @@
 # Class rick_db.sql.**Select**
 
+### Select.**where_row(fields, operator, values, table=None, schema=None)**
+
+Append a parameterized lexicographic row-value comparison, such as
+`("created_at", "id") > (?, ?)`. *fields* and *values* must have equal,
+non-zero lengths; *operator* is `<` or `>`. This is the query-builder primitive
+used by [Keyset](keyset.md).
+
+### Select.**has_order()** and Select.**has_limit()**
+
+Return whether the query already has an `ORDER BY` or `LIMIT`/`OFFSET` clause.
+They allow pagination helpers to reject incompatible caller-supplied queries.
+
 ### Select.**\_\_init\_\_(dialect: SqlDialect = None)**
 
 Initialize a Select() object, using a database *dialect*. If no *dialect* is provided, a default dialect will be used.
@@ -123,9 +135,11 @@ qry, _ = (
 print(qry)
 ```
 
-### Select.**limit(limit: int, offset: int = None)**
+### Select.**limit(limit: int | None, offset: int | None = None)**
 
-Adds an **LIMIT**/**OFFSET** clause.
+Adds an **LIMIT**/**OFFSET** clause. Both values are converted with `int()`, so a non-numeric string raises
+`ValueError`. A negative *offset* raises `SqlError`. A negative *limit*, or `None` together with
+an *offset*, means no limit, and is rendered as the dialect requires (`LIMIT ALL` on PostgreSQL, `LIMIT -1` on SQLite).
 
 Example:
 
@@ -268,7 +282,7 @@ print(qry.assemble())
 Closes a parenthesis **AND** or **OR** block. Please note, to allow the most freedom when building queries,
 Validation of open/closed blocks is only performed on *assemble()*. If the internal open block counter is not 0 on *
 assemble()*,
-a *RuntimeError* is raised.
+a *SqlError* is raised.
 
 See [where_and()](#selectwhere_and) and [where_or()](#selectwhere_or) for usage examples.
 

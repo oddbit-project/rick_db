@@ -1,5 +1,54 @@
 # Changelog
 
+## [2.4.0]
+
+### Security
+
+#### High
+- **sql/select.py**: `Select.limit()` now converts `limit` and `offset` to integers. A string `offset` passed through `DbGrid.run()`, `Repository.list()` or `Select.limit()` was previously written into the SQL text unchanged. A non-numeric string now raises `ValueError`, and a negative offset raises `SqlError` (#20).
+
+#### Medium
+- **sql/dialect.py, sql/common.py**: JSON paths on MySQL and ClickHouse, and in a `JsonField` whose dialect has no JSON support (or is not set), now escape backslashes, which both servers treat as an escape character inside string literals. A custom dialect for a server where backslash is an ordinary character can set `literal_backslash = True`. Callers that doubled backslashes in JSON paths themselves must stop doing so. With the MySQL `NO_BACKSLASH_ESCAPES` mode, a backslash in a path now reaches the server doubled (#21, #31).
+- **sql/dialect.py**: ClickHouse identifiers now escape backslashes. Previously a name containing `\"` could close the identifier early, e.g. making `drop_table()` drop another table (#22).
+- **sql/dialect.py**: JSON paths that start with a quote are no longer passed to the SQL text unescaped. Paths that are already quoted (`'$.name'`) still work, unless they contain backslash escapes such as `\'`; pass those unquoted. To pass a SQL expression as the path, wrap it in `Literal` (#23).
+
+### Fixed
+- **repository.py, backend/clickhouse/repository.py**: `fetch_pk()`, `valid_pk()` and `delete_pk()` now raise `RepositoryError` when the key is `None`, and the cached SQL no longer depends on the key value. Previously a `None` key cached malformed SQL and broke later calls on the same repository instance (#24).
+- **sql/dialect.py**: `has_path()` / `json_contains_path()` on PostgreSQL now uses the `?` operator and strips a `$.` prefix. Previously it rendered `??`, which PostgreSQL rejects. It checks one top-level key. Fields marked as `json` are cast to `jsonb` for `has_path()` and `contains()` (#29).
+- **sql/common.py, sql/dialect.py**: Chained `JsonField` access (`jf["a"]["b"]`) and further calls on an indexed field now generate valid SQL. The `::jsonb` / `::json` cast of an indexed `PgJsonField` applies to the whole expression, and with a dialect the column name is quoted: `("data"->'a')::jsonb` (#30).
+- **sql/dialect.py**: Added `ClickHouseSqlDialect.json_extract_object()`, which returns raw JSON with `JSONExtractRaw`. `PgJsonField.extract_object()` with a ClickHouse dialect now uses it instead of `JSONExtractString` (#30).
+- **sql/common.py, sql/dialect.py**: On MySQL, `jf[key]` accepts plain keys and integer indexes as well as JSON paths: `jf["a"]` gives the path `$.a`, `jf["first-name"]` gives `$."first-name"` and `jf[0]` gives `$[0]`. `JsonField` does the same without a dialect, where `jf["$.a"]` gave `$.$.a`; an integer there is now an array index and no longer an object key. With a PostgreSQL dialect, `jf["0"]` is now the key `"0"` and no longer an array index; use `jf[0]` for that.
+- **sql/dialect.py**: On ClickHouse, `has_path()` / `json_contains_path()` accepts a plain key (`has_path("b")`) as well as a path. Previously ClickHouse rejected the plain key.
+- **sql/dialect.py**: On PostgreSQL and ClickHouse, only quotes that enclose the whole JSON key are removed. Previously a key such as `dogs'` lost its last character.
+- **repository.py, sql/select.py**: `Repository.list()` and `DbGrid.run()` now apply `offset` when there is no `limit`; it was silently ignored. A negative or non-numeric `offset` without a limit therefore raises an error now. `Select.limit(None, offset)` is now valid (#34).
+- **sql/select.py**: An unlimited query (`Select.limit(-1)`) now renders valid SQL on SQLite, MySQL and ClickHouse, which reject `LIMIT ALL`. A custom dialect can set `limit_all`.
+- **sql/select.py**: `Select.order()` with a dict of several fields no longer generates invalid SQL.
+- **cli/manage.py**: The `rickdb` command starts without `psycopg2` installed. Since 2.3.0 it failed on installations without a PostgreSQL extra.
+- **docs**: `where_or()` was described as joining the conditions inside the group with `OR`. It joins the group to the preceding condition; use `orwhere()` inside the group. Queries written from the old example return different rows than intended.
+- **docs**: `Update.table(record)` was described as adding a WHERE clause on the primary key. It does not, and without `where()` it updates every row; `Repository.update()` is not affected.
+
+### Dependencies
+- **setup.cfg**: The minimum versions are now `setuptools` 84.2.1, and `psycopg2` / `psycopg2-binary` 2.9.13 for the `pgsql` and `pgsql-binary` extras. Development dependencies were updated as well; where the latest release no longer supports Python 3.10, that version keeps the last compatible one.
+- Tests and examples now use PostgreSQL 19 and ClickHouse 26.12.
+
+### CI
+- **sbom.yml**: Syft and Grype are installed from pinned releases with checksum verification. Scanning runs without write permissions, and signing and upload moved to a separate job. The Dependency-Track key is only exposed to its upload step (#25).
+- **publish.yml**: Build and publish are separate jobs, and all actions are pinned to commit SHAs. Publishing uses the `pypi` environment, and switches to Trusted Publishing once the `PYPI_API_TOKEN` secret is deleted (#26).
+- **ci.yml**: Actions are pinned to commit SHAs. Added a monthly Dependabot configuration for GitHub Actions (#32).
+- Updated `actions/checkout` to v7, `actions/setup-python` to v7 and `sigstore/cosign-installer` to v4, which installs Cosign 3. Release SBOMs are now signed as `*.sigstore.json` bundles instead of `*.sig` files; use `cosign verify-blob --bundle` to verify them.
+
+### Examples
+- **docker-compose.yml**: The example databases listen on `127.0.0.1` only, and ClickHouse access management is no longer enabled (#27).
+
+## [2.3.0]
+
+### Added
+- **Keyset pagination**: Added repository-backed `Keyset` and `Repository.seek()` for forward-only cursor pagination using parameterized SQL row-value comparison. `Keyset.run()` accepts a per-call `qry=` base query, while `default_query()` can be overridden for reusable filtered or joined queries. Keyset fields must be selected, non-null, and collectively unique; all fields share one sort direction.
+- **Query builder**: Added `Select.where_row()` for parameterized row-value comparisons and `Select.has_order()` / `Select.has_limit()` for pagination-query validation.
+
+### Testing
+- **Keyset integration**: Added dedicated full-walk coverage for SQLite, PostgreSQL connections, PostgreSQL pools, and ClickHouse. The suite covers tied composite keys, ascending and descending traversal, explicit base queries, and overridden cached base queries.
+
 ## [2.2.5]
 
 ### Changed

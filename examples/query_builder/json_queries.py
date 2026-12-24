@@ -11,7 +11,7 @@ Demonstrates:
 Note: These examples generate SQL strings; they require a PostgreSQL
 connection to execute.
 """
-from rick_db.sql import Select, PgJsonField, PgSqlDialect, Literal
+from rick_db.sql import Select, PgJsonField, PgSqlDialect
 
 dialect = PgSqlDialect()
 
@@ -45,9 +45,9 @@ print(qry)
 
 jf = PgJsonField("profile", dialect)
 
-# Access nested fields: profile->"address"->"city"
-# Bracket notation returns a PgJsonField; wrap with Literal() for use in where()
-city_field = Literal(str(jf["address"]["city"]))
+# Access nested fields: (profile->'address')->>'city'
+# Bracket notation returns a PgJsonField; extract_text() gives a value to compare
+city_field = jf["address"].extract_text("city")
 qry, values = (
     Select(dialect)
     .from_("users")

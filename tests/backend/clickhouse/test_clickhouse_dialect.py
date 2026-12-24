@@ -54,6 +54,14 @@ class TestClickHouseSqlDialect:
         assert d.field('f"; DROP TABLE x; --') == '"f""; DROP TABLE x; --"'
         assert d.database('d"; DROP TABLE x; --') == '"d""; DROP TABLE x; --"'
 
+    def test_identifier_backslash_escape(self):
+        d = ClickHouseSqlDialect()
+        # backslash is an escape character inside ClickHouse quoted identifiers
+        assert d.table('x\\", victim -- ') == '"x\\\\"", victim -- "'
+        assert d.field('x\\", 1 -- ') == '"x\\\\"", 1 -- "'
+        assert d.database('x\\", y -- ') == '"x\\\\"", y -- "'
+        assert d.table("x\\") == '"x\\\\"'
+
     def test_field_quoting(self):
         d = ClickHouseSqlDialect()
         assert d.field("myfield") == '"myfield"'
@@ -101,7 +109,7 @@ class TestClickHouseSqlDialect:
     def test_json_contains_path(self):
         d = ClickHouseSqlDialect()
         result = d.json_contains_path("data", "name")
-        assert result == "JSON_EXISTS(\"data\", 'name')"
+        assert result == "JSON_EXISTS(\"data\", '$.name')"
 
 
 # ==========================================
